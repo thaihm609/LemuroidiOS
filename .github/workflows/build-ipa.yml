@@ -1,0 +1,78 @@
+name: Build iOS IPA (SideStore)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Download libretro cores
+        run: bash scripts/fetch_cores.sh
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        env:
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          [ -n "$ONEDRIVE_CLIENT_ID" ] || echo "::warning::ONEDRIVE_CLIENT_ID not set: OneDrive sync disabled"
+          [ -n "$GOOGLE_CLIENT_ID" ] || echo "::warning::GOOGLE_CLIENT_ID not set: Google Drive sync disabled"
+          xcodebuild \
+            -project LemuroidiOS.xcodeproj \
+            -target LemuroidiOS \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64 \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONEDRIVE_CLIENT_ID="$ONEDRIVE_CLIENT_ID" \
+            GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" \
+            GOOGLE_CLIENT_SECRET="$GOOGLE_CLIENT_SECRET" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP="build/Release-iphoneos/LemuroidiOS.app"
+          test -d "$APP"
+          mkdir -p "$APP/Frameworks"
+          cp -R cores/*.framework "$APP/Frameworks/"
+          rm -rf Payload LemuroidiOS.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry LemuroidiOS.ipa Payload
+          ls -lh LemuroidiOS.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LemuroidiOS-ipa
+          path: LemuroidiOS.ipa
+
+      - name: Publish release (direct download on iPhone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: LemuroidiOS build ${{ github.run_number }}
+          prerelease: true
+          files: LemuroidiOS.ipa
