@@ -25,6 +25,9 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIRequiresFullScreen: true
         ITSAppUsesNonExemptEncryption: false
+        LROneDriveClientID: "$(ONEDRIVE_CLIENT_ID)"
+        LRGoogleClientID: "$(GOOGLE_CLIENT_ID)"
+        LRGoogleClientSecret: "$(GOOGLE_CLIENT_SECRET)"
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -48,3 +51,7 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
+        # Filled from GitHub secrets by the workflow (empty = that cloud service is hidden).
+        ONEDRIVE_CLIENT_ID: ""
+        GOOGLE_CLIENT_ID: ""
+        GOOGLE_CLIENT_SECRET: ""

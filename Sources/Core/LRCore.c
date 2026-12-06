@@ -65,57 +65,170 @@ static void set_error(const char *fmt, ...) {
 const char *lr_last_error(void) { return last_error; }
 
 // ---------------------------------------------------------------------------------------------
-// Core options: defaults parsed from SET_VARIABLES ("Description; default|other|...").
+// Core options, declared by the core with SET_VARIABLES ("Description; default|other|...").
+// Values chosen by the user are passed as overrides before the game is loaded, and can be
+// changed while running (the core picks them up through GET_VARIABLE_UPDATE).
 
 #define MAX_OPTIONS 256
-static struct { char *key; char *value; } options[MAX_OPTIONS];
+#define MAX_OPTION_VALUES 128
+
+typedef struct {
+    char *key;
+    char *desc;
+    char *values[MAX_OPTION_VALUES];
+    int value_count;
+    int current;
+} Option;
+
+static Option options[MAX_OPTIONS];
 static int option_count = 0;
+static bool options_updated = false;
+
+static struct { char *key; char *value; } overrides[MAX_OPTIONS];
+static int override_count = 0;
 
 static void options_clear(void) {
     for (int i = 0; i < option_count; i++) {
         free(options[i].key);
-        free(options[i].value);
+        free(options[i].desc);
+        for (int j = 0; j < options[i].value_count; j++) free(options[i].values[j]);
+        memset(&options[i], 0, sizeof(Option));
     }
     option_count = 0;
+    options_updated = false;
 }
 
-static void option_put(const char *key, const char *value, size_t len) {
-    for (int i = 0; i < option_count; i++) {
-        if (strcmp(options[i].key, key) == 0) {
-            free(options[i].value);
-            options[i].value = strndup(value, len);
+void lr_clear_option_overrides(void) {
+    for (int i = 0; i < override_count; i++) {
+        free(overrides[i].key);
+        free(overrides[i].value);
+    }
+    override_count = 0;
+}
+
+static void override_put(const char *key, const char *value) {
+    for (int i = 0; i < override_count; i++) {
+        if (strcmp(overrides[i].key, key) == 0) {
+            free(overrides[i].value);
+            overrides[i].value = strdup(value);
             return;
         }
     }
-    if (option_count >= MAX_OPTIONS) return;
-    options[option_count].key = strdup(key);
-    options[option_count].value = strndup(value, len);
-    option_count++;
+    if (override_count >= MAX_OPTIONS) return;
+    overrides[override_count].key = strdup(key);
+    overrides[override_count].value = strdup(value);
+    override_count++;
 }
 
-static void options_set_defaults(const struct retro_variable *vars) {
+void lr_add_option_override(const char *key, const char *value) {
+    if (key && value) override_put(key, value);
+}
+
+static const char *override_get(const char *key) {
+    for (int i = 0; i < override_count; i++) {
+        if (strcmp(overrides[i].key, key) == 0) return overrides[i].value;
+    }
+    return NULL;
+}
+
+static Option *option_find(const char *key) {
+    for (int i = 0; i < option_count; i++) {
+        if (strcmp(options[i].key, key) == 0) return &options[i];
+    }
+    return NULL;
+}
+
+static int option_value_index(const Option *option, const char *value) {
+    for (int j = 0; j < option->value_count; j++) {
+        if (strcmp(option->values[j], value) == 0) return j;
+    }
+    return -1;
+}
+
+static void options_declare(const struct retro_variable *vars) {
     for (; vars && vars->key; vars++) {
         if (!vars->value) continue;
         const char *semi = strchr(vars->value, ';');
         if (!semi) continue;
-        const char *start = semi + 1;
-        while (*start == ' ') start++;
-        const char *bar = strchr(start, '|');
-        size_t len = bar ? (size_t)(bar - start) : strlen(start);
-        option_put(vars->key, start, len);
+
+        Option *option = option_find(vars->key);
+        if (!option) {
+            if (option_count >= MAX_OPTIONS) continue;
+            option = &options[option_count++];
+            option->key = strdup(vars->key);
+        } else {
+            free(option->desc);
+            for (int j = 0; j < option->value_count; j++) free(option->values[j]);
+            option->value_count = 0;
+        }
+        option->desc = strndup(vars->value, (size_t)(semi - vars->value));
+
+        const char *cursor = semi + 1;
+        while (*cursor == ' ') cursor++;
+        while (*cursor && option->value_count < MAX_OPTION_VALUES) {
+            const char *bar = strchr(cursor, '|');
+            size_t len = bar ? (size_t)(bar - cursor) : strlen(cursor);
+            option->values[option->value_count++] = strndup(cursor, len);
+            if (!bar) break;
+            cursor = bar + 1;
+        }
+        if (option->value_count == 0) option->values[option->value_count++] = strdup("");
+
+        option->current = 0;
+        const char *wanted = override_get(option->key);
+        if (wanted) {
+            int index = option_value_index(option, wanted);
+            if (index >= 0) option->current = index;
+        }
     }
 }
 
 static bool options_get(struct retro_variable *var) {
     if (!var || !var->key) return false;
-    for (int i = 0; i < option_count; i++) {
-        if (strcmp(options[i].key, var->key) == 0) {
-            var->value = options[i].value;
-            return true;
+    Option *option = option_find(var->key);
+    if (!option) {
+        var->value = NULL;
+        return false;
+    }
+    var->value = option->values[option->current];
+    return true;
+}
+
+int lr_option_count(void) { return option_count; }
+
+const char *lr_option_key(int i) { return (i >= 0 && i < option_count) ? options[i].key : ""; }
+
+const char *lr_option_desc(int i) { return (i >= 0 && i < option_count) ? options[i].desc : ""; }
+
+int lr_option_value_count(int i) { return (i >= 0 && i < option_count) ? options[i].value_count : 0; }
+
+const char *lr_option_value(int i, int j) {
+    if (i < 0 || i >= option_count || j < 0 || j >= options[i].value_count) return "";
+    return options[i].values[j];
+}
+
+const char *lr_option_current(int i) {
+    return (i >= 0 && i < option_count) ? options[i].values[options[i].current] : "";
+}
+
+bool lr_set_option(const char *key, const char *value) {
+    if (!key || !value) return false;
+    pthread_mutex_lock(&core_mutex);  // never while retro_run is executing
+    bool ok = false;
+    Option *option = option_find(key);
+    if (option) {
+        int index = option_value_index(option, value);
+        if (index >= 0) {
+            if (index != option->current) {
+                option->current = index;
+                options_updated = true;
+            }
+            override_put(key, value);
+            ok = true;
         }
     }
-    var->value = NULL;
-    return false;
+    pthread_mutex_unlock(&core_mutex);
+    return ok;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -353,12 +466,13 @@ static bool environment_cb(unsigned cmd, void *data) {
             ((struct retro_log_callback *)data)->log = log_cb;
             return true;
         case RETRO_ENVIRONMENT_SET_VARIABLES:
-            options_set_defaults((const struct retro_variable *)data);
+            options_declare((const struct retro_variable *)data);
             return true;
         case RETRO_ENVIRONMENT_GET_VARIABLE:
             return options_get((struct retro_variable *)data);
         case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-            if (data) *(bool *)data = false;
+            if (data) *(bool *)data = options_updated;
+            options_updated = false;
             return true;
         case RETRO_ENVIRONMENT_SET_GEOMETRY:
             if (!data) return false;

@@ -37,6 +37,18 @@ void lr_set_buttons(uint16_t mask);
 /// Always reports the frame size. Returns the frame sequence number (0 = no frame yet).
 uint64_t lr_copy_frame(uint32_t *dst, size_t capacity, unsigned *width, unsigned *height);
 
+/// Core options. Overrides must be added after lr_core_load and before lr_game_load.
+void lr_clear_option_overrides(void);
+void lr_add_option_override(const char *key, const char *value);
+int lr_option_count(void);
+const char *lr_option_key(int index);
+const char *lr_option_desc(int index);
+int lr_option_value_count(int index);
+const char *lr_option_value(int index, int value_index);
+const char *lr_option_current(int index);
+/// Changes an option while the game runs. Returns false for an unknown key or value.
+bool lr_set_option(const char *key, const char *value);
+
 bool lr_load_sram(const char *path);
 /// Writes the battery save when it changed since the last load/save.
 bool lr_save_sram(const char *path);

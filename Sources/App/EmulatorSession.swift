@@ -20,6 +20,9 @@ final class EmulatorSession: ObservableObject {
     @Published private(set) var aspect: CGFloat = 4.0 / 3.0
     @Published private(set) var hasHardwareController = false
     @Published var toast: String?
+    @Published private(set) var isFastForward = false
+    /// Incremented when a controller/keyboard shortcut asks for the in-game menu.
+    @Published private(set) var menuRequest = 0
 
     private(set) var game: Game?
     private var touchMask: UInt16 = 0
@@ -37,6 +40,10 @@ final class EmulatorSession: ObservableObject {
 
         guard lr_core_load(coreURL.path) else {
             throw EmulatorError.failed(Self.lastError)
+        }
+        lr_clear_option_overrides()
+        for (key, value) in CoreOptionsStore.values(core: game.system.coreName) {
+            lr_add_option_override(key, value)
         }
         guard lr_game_load(game.url.path, Paths.system.path, Paths.saves.path) else {
             let message = Self.lastError
@@ -65,6 +72,16 @@ final class EmulatorSession: ObservableObject {
             self.hasHardwareController = connected
             self.pushButtons()
         }
+        hardware.onShortcut = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .menu: self.menuRequest += 1
+            case .fastForward: self.setFastForward(!self.isFastForward)
+            case .quickSave: self.saveState(slot: 1)
+            case .quickLoad: self.loadState(slot: 1)
+            default: break
+            }
+        }
         hardware.start()
 
         saveTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
@@ -80,6 +97,7 @@ final class EmulatorSession: ObservableObject {
         flushSave()
         lr_stop()
         isRunning = false
+        isFastForward = false
         game = nil
         UIApplication.shared.isIdleTimerDisabled = false
     }
@@ -93,6 +111,7 @@ final class EmulatorSession: ObservableObject {
     func setFastForward(_ enabled: Bool) {
         guard isRunning else { return }
         lr_set_fast_forward(enabled)
+        isFastForward = enabled
     }
 
     func setTouchButtons(_ mask: UInt16) {
@@ -105,14 +124,71 @@ final class EmulatorSession: ObservableObject {
         _ = lr_save_sram(game.saveURL.path)
     }
 
-    func saveState() {
+    func saveState(slot: Int) {
         guard let game else { return }
-        show(lr_save_state(game.stateURL.path) ? "Đã lưu nhanh" : Self.lastError)
+        if lr_save_state(game.stateURL(slot: slot).path) {
+            if let png = Self.currentFramePNG() {
+                try? png.write(to: game.statePreviewURL(slot: slot), options: .atomic)
+            }
+            show("Đã lưu vào ô \(slot)")
+        } else {
+            show(Self.lastError)
+        }
     }
 
-    func loadState() {
+    func loadState(slot: Int) {
         guard let game else { return }
-        show(lr_load_state(game.stateURL.path) ? "Đã tải bản lưu nhanh" : "Chưa có bản lưu nhanh")
+        show(lr_load_state(game.stateURL(slot: slot).path) ? "Đã tải ô \(slot)" : "Ô \(slot) chưa có bản lưu")
+    }
+
+    /// Core options of the running core (empty when the core declares none).
+    func coreOptions() -> [CoreOption] {
+        (0..<Int(lr_option_count())).map { index in
+            let i = Int32(index)
+            return CoreOption(
+                key: String(cString: lr_option_key(i)),
+                title: String(cString: lr_option_desc(i)),
+                values: (0..<Int(lr_option_value_count(i))).map { String(cString: lr_option_value(i, Int32($0))) },
+                current: String(cString: lr_option_current(i))
+            )
+        }
+    }
+
+    func setCoreOption(_ key: String, _ value: String) {
+        guard let game, lr_set_option(key, value) else { return }
+        CoreOptionsStore.set(value, key: key, core: game.system.coreName)
+    }
+
+    private static func currentFramePNG() -> Data? {
+        var width: UInt32 = 0
+        var height: UInt32 = 0
+        _ = lr_copy_frame(nil, 0, &width, &height)
+        let pixels = Int(width) * Int(height)
+        guard pixels > 0 else { return nil }
+        var buffer = [UInt32](repeating: 0, count: pixels)
+        let sequence = buffer.withUnsafeMutableBufferPointer { pointer in
+            lr_copy_frame(pointer.baseAddress, pixels, &width, &height)
+        }
+        guard sequence != 0, Int(width) * Int(height) == pixels else { return nil }
+        let data = buffer.withUnsafeBytes { Data($0) }
+        guard let provider = CGDataProvider(data: data as CFData),
+              let image = CGImage(
+                  width: Int(width),
+                  height: Int(height),
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: Int(width) * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGBitmapInfo(
+                      rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
+                  ),
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: false,
+                  intent: .defaultIntent
+              )
+        else { return nil }
+        return UIImage(cgImage: image).pngData()
     }
 
     func reset() {

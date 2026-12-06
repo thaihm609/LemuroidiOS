@@ -1,16 +1,21 @@
 import GameController
 
-/// Bluetooth / MFi gamepads and hardware keyboards (e.g. Logitech K380).
+/// Bluetooth / MFi gamepads and hardware keyboards (e.g. Logitech K380), using the user mapping.
 @MainActor
 final class HardwareInput {
     /// (RetroPad mask, whether any controller or keyboard is connected)
     var onChange: ((UInt16, Bool) -> Void)?
+    /// Shortcut actions (menu, fast forward, quick save/load), fired once per press.
+    var onShortcut: ((ControlAction) -> Void)?
 
-    private var padMask: UInt16 = 0
-    private var keyMask: UInt16 = 0
+    private var mapping = ControlMapping.standard
+    private var padActive = Set<ControlAction>()
+    private var keyActive = Set<ControlAction>()
+    private var shortcutsDown = Set<ControlAction>()
     private var observers: [NSObjectProtocol] = []
 
     func start() {
+        mapping = ControlMappingStore.load()
         let center = NotificationCenter.default
         let names: [Notification.Name] = [
             .GCControllerDidConnect, .GCControllerDidDisconnect,
@@ -28,23 +33,24 @@ final class HardwareInput {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         for controller in GCController.controllers() {
-            controller.extendedGamepad?.valueChangedHandler = nil
+            controller.physicalInputProfile.valueDidChangeHandler = nil
         }
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
-        padMask = 0
-        keyMask = 0
+        padActive.removeAll()
+        keyActive.removeAll()
+        shortcutsDown.removeAll()
     }
 
     private var isConnected: Bool {
-        GCController.controllers().contains { $0.extendedGamepad != nil } || GCKeyboard.coalesced != nil
+        !GCController.controllers().isEmpty || GCKeyboard.coalesced != nil
     }
 
     private func attach() {
-        padMask = 0
-        keyMask = 0
+        padActive.removeAll()
+        keyActive.removeAll()
         for controller in GCController.controllers() {
-            controller.extendedGamepad?.valueChangedHandler = { [weak self] pad, _ in
-                Task { @MainActor in self?.read(pad) }
+            controller.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, _ in
+                Task { @MainActor in self?.read(profile) }
             }
         }
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] keyboard, _, _, _ in
@@ -53,53 +59,106 @@ final class HardwareInput {
         emit()
     }
 
-    private func read(_ pad: GCExtendedGamepad) {
-        var mask: UInt16 = 0
-        func set(_ button: RetroButton, _ on: Bool) {
-            if on { mask |= button.mask }
+    private func read(_ profile: GCPhysicalInputProfile) {
+        var active = Set<ControlAction>()
+        if let dpad = profile.dpads[GCInputDirectionPad] {
+            if dpad.up.isPressed { active.insert(.up) }
+            if dpad.down.isPressed { active.insert(.down) }
+            if dpad.left.isPressed { active.insert(.left) }
+            if dpad.right.isPressed { active.insert(.right) }
         }
-        let stick = pad.leftThumbstick
-        set(.up, pad.dpad.up.isPressed || stick.yAxis.value > 0.5)
-        set(.down, pad.dpad.down.isPressed || stick.yAxis.value < -0.5)
-        set(.left, pad.dpad.left.isPressed || stick.xAxis.value < -0.5)
-        set(.right, pad.dpad.right.isPressed || stick.xAxis.value > 0.5)
-        // Nintendo layout: bottom = B, right = A, left = Y, top = X.
-        set(.b, pad.buttonA.isPressed)
-        set(.a, pad.buttonB.isPressed)
-        set(.y, pad.buttonX.isPressed)
-        set(.x, pad.buttonY.isPressed)
-        set(.l, pad.leftShoulder.isPressed || pad.leftTrigger.isPressed)
-        set(.r, pad.rightShoulder.isPressed || pad.rightTrigger.isPressed)
-        set(.start, pad.buttonMenu.isPressed)
-        set(.select, pad.buttonOptions?.isPressed ?? false)
-        padMask = mask
+        if let stick = profile.dpads[GCInputLeftThumbstick] {
+            if stick.yAxis.value > 0.5 { active.insert(.up) }
+            if stick.yAxis.value < -0.5 { active.insert(.down) }
+            if stick.xAxis.value < -0.5 { active.insert(.left) }
+            if stick.xAxis.value > 0.5 { active.insert(.right) }
+        }
+        for action in ControlAction.allCases {
+            let names = mapping.buttons(action)
+            if names.contains(where: { profile.buttons[$0]?.isPressed ?? false }) {
+                active.insert(action)
+            }
+        }
+        padActive = active
         emit()
     }
 
     private func read(_ keyboard: GCKeyboardInput) {
-        var mask: UInt16 = 0
-        func set(_ button: RetroButton, _ keys: [GCKeyCode]) {
-            if keys.contains(where: { keyboard.button(forKeyCode: $0)?.isPressed ?? false }) {
-                mask |= button.mask
+        var active = Set<ControlAction>()
+        for action in ControlAction.allCases {
+            let codes = mapping.keys(action)
+            if codes.contains(where: { keyboard.button(forKeyCode: GCKeyCode(rawValue: $0))?.isPressed ?? false }) {
+                active.insert(action)
             }
         }
-        set(.up, [.upArrow, .keyI])
-        set(.down, [.downArrow, .keyK])
-        set(.left, [.leftArrow, .keyJ])
-        set(.right, [.rightArrow, .keyL])
-        set(.a, [.keyX])
-        set(.b, [.keyZ])
-        set(.x, [.keyS])
-        set(.y, [.keyA])
-        set(.l, [.keyQ])
-        set(.r, [.keyW])
-        set(.start, [.returnOrEnter])
-        set(.select, [.spacebar, .rightShift])
-        keyMask = mask
+        keyActive = active
         emit()
     }
 
     private func emit() {
-        onChange?(padMask | keyMask, isConnected)
+        let all = padActive.union(keyActive)
+        var mask: UInt16 = 0
+        for action in all {
+            if let button = action.retroButton { mask |= button.mask }
+        }
+
+        let shortcuts = all.filter { $0.isShortcut }
+        let pressed = shortcuts.subtracting(shortcutsDown)
+        shortcutsDown = shortcuts
+
+        onChange?(mask, isConnected)
+        for action in pressed {
+            onShortcut?(action)
+        }
+    }
+}
+
+/// Waits for the next key or gamepad button, for the mapping screen.
+@MainActor
+final class InputCapture: ObservableObject {
+    enum Source { case keyboard, gamepad }
+    enum Captured {
+        case key(Int)
+        case button(String)
+    }
+
+    private var handler: ((Captured) -> Void)?
+
+    var keyboardConnected: Bool { GCKeyboard.coalesced != nil }
+    var gamepadConnected: Bool { !GCController.controllers().isEmpty }
+
+    func start(_ source: Source, handler: @escaping (Captured) -> Void) {
+        stop()
+        self.handler = handler
+        switch source {
+        case .keyboard:
+            GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] _, _, code, pressed in
+                guard pressed else { return }
+                let raw = code.rawValue
+                Task { @MainActor in self?.deliver(.key(raw)) }
+            }
+        case .gamepad:
+            for controller in GCController.controllers() {
+                controller.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, element in
+                    guard let button = element as? GCControllerButtonInput, button.isPressed else { return }
+                    guard let name = profile.buttons.first(where: { $0.value === button })?.key else { return }
+                    Task { @MainActor in self?.deliver(.button(name)) }
+                }
+            }
+        }
+    }
+
+    func stop() {
+        handler = nil
+        GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
+        for controller in GCController.controllers() {
+            controller.physicalInputProfile.valueDidChangeHandler = nil
+        }
+    }
+
+    private func deliver(_ captured: Captured) {
+        guard let handler else { return }
+        stop()
+        handler(captured)
     }
 }

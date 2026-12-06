@@ -96,7 +96,16 @@ struct Game: Identifiable, Hashable {
     var id: String { url.path }
     var title: String { url.deletingPathExtension().lastPathComponent }
     var saveURL: URL { Paths.saves.appendingPathComponent(title + ".srm") }
-    var stateURL: URL { Paths.states.appendingPathComponent(title + ".state") }
+
+    static let stateSlots = 1...4
+
+    func stateURL(slot: Int) -> URL {
+        Paths.states.appendingPathComponent("\(title).slot\(slot).state")
+    }
+
+    func statePreviewURL(slot: Int) -> URL {
+        Paths.states.appendingPathComponent("\(title).slot\(slot).png")
+    }
 }
 
 /// RetroPad button ids (RETRO_DEVICE_ID_JOYPAD_*).

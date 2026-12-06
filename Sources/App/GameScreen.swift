@@ -1,5 +1,17 @@
 import SwiftUI
 
+private enum GameSheet: Identifiable {
+    case save, load, coreOptions
+    var id: Int {
+        switch self {
+        case .save: return 0
+        case .load: return 1
+        case .coreOptions: return 2
+        }
+    }
+}
+
+@MainActor
 struct GameScreen: View {
     let game: Game
 
@@ -8,15 +20,17 @@ struct GameScreen: View {
     @StateObject private var session = EmulatorSession()
     @State private var touchMask: UInt16 = 0
     @State private var showMenu = false
+    @State private var sheet: GameSheet?
     @State private var errorMessage: String?
     @State private var started = false
-    @State private var fastForward = false
     @State private var touchControlsOverride: Bool?
     @AppStorage("smoothVideo") private var smoothVideo = false
 
     private var showTouchControls: Bool {
         touchControlsOverride ?? !session.hasHardwareController
     }
+
+    private var isPausedByUI: Bool { showMenu || sheet != nil }
 
     var body: some View {
         GeometryReader { geo in
@@ -62,20 +76,25 @@ struct GameScreen: View {
         .onAppear(perform: startIfNeeded)
         .onDisappear { session.stop() }
         .onChange(of: touchMask) { session.setTouchButtons($0) }
+        .onChange(of: session.menuRequest) { _ in
+            if sheet == nil { showMenu = true }
+        }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
-                if !showMenu { session.setPaused(false) }
+                if !isPausedByUI { session.setPaused(false) }
             } else {
                 session.setPaused(true)
             }
         }
+        .onChange(of: showMenu) { _ in session.setPaused(isPausedByUI) }
+        .onChange(of: sheet?.id) { _ in session.setPaused(isPausedByUI) }
         .confirmationDialog(game.title, isPresented: $showMenu, titleVisibility: .visible) {
-            Button("Lưu nhanh") { session.saveState() }
-            Button("Tải bản lưu nhanh") { session.loadState() }
-            Button(fastForward ? "Tắt tăng tốc" : "Tăng tốc x2+") {
-                fastForward.toggle()
-                session.setFastForward(fastForward)
+            Button("Lưu nhanh…") { sheet = .save }
+            Button("Tải bản lưu nhanh…") { sheet = .load }
+            Button(session.isFastForward ? "Tắt tăng tốc" : "Tăng tốc") {
+                session.setFastForward(!session.isFastForward)
             }
+            Button("Tuỳ chỉnh core…") { sheet = .coreOptions }
             Button(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo") {
                 touchControlsOverride = !showTouchControls
             }
@@ -84,8 +103,15 @@ struct GameScreen: View {
             Button("Thoát game", role: .destructive) { exitGame() }
             Button("Tiếp tục", role: .cancel) {}
         }
-        .onChange(of: showMenu) { open in
-            session.setPaused(open)
+        .sheet(item: $sheet) { item in
+            switch item {
+            case .save:
+                StateSlotsView(game: game, mode: .save) { session.saveState(slot: $0) }
+            case .load:
+                StateSlotsView(game: game, mode: .load) { session.loadState(slot: $0) }
+            case .coreOptions:
+                CoreOptionsView(session: session)
+            }
         }
         .alert(
             "Không mở được game",
@@ -109,7 +135,7 @@ struct GameScreen: View {
                     .background(Circle().fill(Color.white.opacity(0.15)))
             }
             Spacer()
-            if fastForward {
+            if session.isFastForward {
                 Image(systemName: "forward.fill")
                     .foregroundColor(.white.opacity(0.8))
                     .padding(10)

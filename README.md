@@ -34,12 +34,39 @@ Mỗi lần push lên GitHub, workflow **Build iOS IPA (SideStore)** sẽ:
 - Save dùng tên giống Lemuroid Android: `saves/<tên file game>.srm`. Muốn chơi tiếp save từ Android:
   mở thư mục OneDrive `Apps/<tên app>/saves` trong app Tệp và chép file `.srm` vào `saves`.
 
+## Đồng bộ save (OneDrive / Google Drive)
+
+Đồng bộ thư mục `saves` với **cùng tài khoản và cùng thư mục** mà Lemuroid Android dùng. Đăng nhập bằng mã
+(giống trên Android TV): app hiện mã → mở trang đăng nhập → dán mã.
+
+Bản build cần mã ứng dụng, đặt ở repo iOS: **Settings → Secrets and variables → Actions → New repository secret**.
+Thiếu secret nào thì dịch vụ đó chỉ bị ẩn, app vẫn build bình thường.
+
+| Secret | Lấy ở đâu |
+|---|---|
+| `ONEDRIVE_CLIENT_ID` | Giống hệt secret cùng tên ở repo Lemuroid Android (Azure → App registrations → Application (client) ID). |
+| `GOOGLE_CLIENT_ID` | Google Cloud Console, **cùng project** với bản Android → APIs & Services → Credentials → Create credentials → OAuth client ID → loại **TVs and Limited Input devices**. |
+| `GOOGLE_CLIENT_SECRET` | Client secret của client vừa tạo ở trên. |
+
+Lưu ý Google: phải tạo trong cùng project thì mới thấy được save của bản Android. Nếu màn hình đồng ý OAuth đang ở
+chế độ *Testing*, Google bắt đăng nhập lại sau mỗi 7 ngày; chuyển sang *In production* để hết bị hỏi lại.
+
+Trong app: ⚙ Cài đặt → Đồng bộ save:
+- **Tự đồng bộ**: chạy khi mở app và khi thoát game, bản sửa sau cùng được giữ.
+- **Đồng bộ, giữ bản trên máy này** / **giữ bản trên đám mây**: dùng khi hai máy bị lệch dữ liệu.
+
+Chỉ đồng bộ file save trong game (`.srm`). Lưu nhanh (save state) chỉ nằm trên máy vì không tương thích giữa các
+phiên bản core.
+
 ## Điều khiển
 
 - Nút ảo trên màn hình (tự ẩn khi kết nối tay cầm hoặc bàn phím Bluetooth; bật lại trong menu).
-- Tay cầm MFi / Xbox / PlayStation (bố cục kiểu Nintendo: dưới = B, phải = A).
-- Bàn phím: mũi tên = D-pad, X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Space = Select.
-- Menu (nút ☰ góc trên): lưu nhanh, tải nhanh, tăng tốc, ẩn/hiện nút ảo, hình mịn/sắc nét, khởi động lại, thoát.
+- Tay cầm MFi / Xbox / PlayStation và bàn phím: đổi phím trong ⚙ Cài đặt → Map phím.
+- Phím tắt 1 nút: mở menu (Esc), bật/tắt tăng tốc (Tab), lưu nhanh ô 1 (F5), tải nhanh ô 1 (F8). Trên tay cầm:
+  bấm cần trái = menu, bấm cần phải = tăng tốc.
+- Bàn phím mặc định: mũi tên = D-pad, X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Space = Select.
+- Menu (nút ☰): lưu nhanh / tải nhanh (4 ô, có ảnh chụp), tăng tốc, tuỳ chỉnh core, ẩn/hiện nút ảo,
+  hình mịn/sắc nét, khởi động lại, thoát.
 
 ## Giấy phép
 

@@ -1,9 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+@MainActor
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
+    @ObservedObject private var sync = SyncManager.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showImporter = false
+    @State private var showSettings = false
     @State private var playing: Game?
     @State private var importMessage: String?
 
@@ -20,22 +24,48 @@ struct LibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        library.refresh()
+                        showSettings = true
                     } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: "gearshape")
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showImporter = true
-                    } label: {
-                        Image(systemName: "plus")
+                    HStack(spacing: 14) {
+                        if sync.isSyncing {
+                            ProgressView()
+                        } else if sync.hasAccount {
+                            Button {
+                                sync.sync(.newest)
+                            } label: {
+                                Image(systemName: "arrow.triangle.2.circlepath.icloud")
+                            }
+                        }
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
                     }
                 }
             }
         }
         .navigationViewStyle(.stack)
-        .onAppear { library.refresh() }
+        .onAppear {
+            library.refresh()
+            sync.autoSyncIfEnabled()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active && playing == nil {
+                library.refresh()
+                sync.autoSyncIfEnabled()
+            }
+        }
+        .onChange(of: sync.isSyncing) { syncing in
+            if !syncing { library.refresh() }
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
+        }
         .fileImporter(
             isPresented: $showImporter,
             allowedContentTypes: [.item],
@@ -57,7 +87,10 @@ struct LibraryView: View {
         } message: {
             Text(importMessage ?? "")
         }
-        .fullScreenCover(item: $playing, onDismiss: { library.refresh() }) { game in
+        .fullScreenCover(item: $playing, onDismiss: {
+            library.refresh()
+            sync.autoSyncIfEnabled(force: true)  // upload the save just played
+        }) { game in
             GameScreen(game: game)
         }
     }
@@ -70,7 +103,8 @@ struct LibraryView: View {
                     Section(header: Text(system.title)) {
                         ForEach(games) { game in
                             Button {
-                                playing = game
+                                // Wait for a running sync so it cannot replace the save mid-game.
+                                if !sync.isSyncing { playing = game }
                             } label: {
                                 HStack {
                                     Image(systemName: "gamecontroller.fill")

@@ -1,0 +1,125 @@
+import SwiftUI
+import UIKit
+
+/// Lists the quick save slots with their screenshot and date.
+struct StateSlotsView: View {
+    enum Mode { case save, load }
+
+    let game: Game
+    let mode: Mode
+    let onPick: (Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(Array(Game.stateSlots), id: \.self) { slot in
+                    let exists = FileManager.default.fileExists(atPath: game.stateURL(slot: slot).path)
+                    Button {
+                        onPick(slot)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 14) {
+                            preview(slot)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Ô \(slot)").font(.headline).foregroundColor(.primary)
+                                Text(exists ? dateText(slot) : "Trống")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(mode == .load && !exists)
+                }
+            }
+            .navigationTitle(mode == .save ? "Lưu vào ô" : "Tải từ ô")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    @ViewBuilder
+    private func preview(_ slot: Int) -> some View {
+        if let image = UIImage(contentsOfFile: game.statePreviewURL(slot: slot).path) {
+            Image(uiImage: image)
+                .resizable()
+                .interpolation(.none)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 96, height: 72)
+                .background(Color.black)
+                .cornerRadius(6)
+        } else {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color.secondary.opacity(0.2))
+                .frame(width: 96, height: 72)
+                .overlay(Image(systemName: "square.dashed").foregroundColor(.secondary))
+        }
+    }
+
+    private func dateText(_ slot: Int) -> String {
+        let path = game.stateURL(slot: slot).path
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let date = attributes[.modificationDate] as? Date
+        else { return "" }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+}
+
+/// Options declared by the running core (palette, region, sound…), saved per core.
+@MainActor
+struct CoreOptionsView: View {
+    @ObservedObject var session: EmulatorSession
+    @State private var options: [CoreOption] = []
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            Group {
+                if options.isEmpty {
+                    Text("Core này không có tuỳ chỉnh.")
+                        .foregroundColor(.secondary)
+                } else {
+                    Form {
+                        Section(footer: Text("Một số tuỳ chỉnh chỉ có tác dụng sau khi khởi động lại game.")) {
+                            ForEach(options) { option in
+                                Picker(option.title, selection: binding(for: option)) {
+                                    ForEach(option.values, id: \.self) { value in
+                                        Text(value).tag(value)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Tuỳ chỉnh core")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Xong") { dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .onAppear { options = session.coreOptions() }
+    }
+
+    private func binding(for option: CoreOption) -> Binding<String> {
+        Binding(
+            get: { options.first { $0.key == option.key }?.current ?? option.current },
+            set: { value in
+                session.setCoreOption(option.key, value)
+                options = session.coreOptions()
+            }
+        )
+    }
+}
