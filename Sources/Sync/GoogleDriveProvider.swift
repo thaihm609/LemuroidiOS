@@ -103,12 +103,12 @@ final class GoogleDriveProvider: CloudProvider {
     }
 
     private func makeURL(_ base: String, _ query: [String: String]) -> URL? {
-        var components = URLComponents(string: base)
-        components?.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard var components = URLComponents(string: base) else { return nil }
+        components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         // URLComponents leaves "+" unescaped, which servers read as a space.
-        components?.percentEncodedQuery = components?.percentEncodedQuery?
-            .replacingOccurrences(of: "+", with: "%2B")
-        return components?.url
+        let encoded = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components.percentEncodedQuery = encoded
+        return components.url
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
