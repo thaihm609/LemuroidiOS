@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
 
-private let haptic = UIImpactFeedbackGenerator(style: .light)
-
+@MainActor private let haptic = UIImpactFeedbackGenerator(style: .light)
 /// A round or pill-shaped button that stays pressed while a finger is on it.
 struct PadKey: View {
     let label: String
