@@ -29,7 +29,10 @@ Mỗi lần push lên GitHub, workflow **Build iOS IPA (SideStore)** sẽ:
 
 ## Thêm game và save
 
-- Trong app bấm **+** để chọn file game hoặc file save (`.srm`, `.sav`).
+- **+ → Liên kết thư mục game**: chọn một thư mục bất kỳ trong app Tệp, game trong đó (kể cả thư mục con) được
+  mở tại chỗ, không cần chép. Dùng được cả khi chạy trong LiveContainer.
+- **+ → Chép file game / save vào app**: chép file game hoặc file save (`.srm`, `.sav`) vào thư mục của app.
+- Đọc được game nén `.zip` (lấy file game đầu tiên trong zip). Save vẫn đặt theo tên file zip, giống Android.
 - Hoặc dùng app **Tệp**: *Trên iPhone → Lemuroid* có các thư mục `roms`, `saves`, `states`.
 - Save dùng tên giống Lemuroid Android: `saves/<tên file game>.srm`. Muốn chơi tiếp save từ Android:
   mở thư mục OneDrive `Apps/<tên app>/saves` trong app Tệp và chép file `.srm` vào `saves`.

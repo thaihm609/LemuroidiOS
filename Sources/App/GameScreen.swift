@@ -36,7 +36,17 @@ struct GameScreen: View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
             ZStack {
-                Color.black.ignoresSafeArea()
+                if landscape {
+                    Color.black.ignoresSafeArea()
+                } else {
+                    // Portrait: soft tinted backdrop behind the controls
+                    LinearGradient(
+                        colors: [Color.black, game.system.colors[1].opacity(0.45), Color.black],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                }
 
                 if landscape {
                     EmulatorView(aspect: session.aspect, smooth: smoothVideo)
@@ -45,10 +55,20 @@ struct GameScreen: View {
                         controls(landscape: true)
                             .opacity(0.75)
                     }
+                    // Landscape: the picture is centred, so the corner sits in the black side bar.
+                    landscapeMenu
                 } else {
                     VStack(spacing: 0) {
                         EmulatorView(aspect: session.aspect, smooth: smoothVideo)
                             .frame(height: min(geo.size.width / max(session.aspect, 0.5), geo.size.height * 0.55))
+                        // Portrait: menu sits in its own row under the picture, never on top of it.
+                        HStack {
+                            menuButton
+                            Spacer()
+                            fastForwardBadge
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         Spacer(minLength: 0)
                         if showTouchControls {
                             controls(landscape: false)
@@ -56,8 +76,6 @@ struct GameScreen: View {
                         }
                     }
                 }
-
-                topBar
 
                 if let toast = session.toast {
                     Text(toast)
@@ -70,14 +88,20 @@ struct GameScreen: View {
                         .padding(.top, 56)
                         .allowsHitTesting(false)
                 }
+
+                if showMenu {
+                    pauseMenu(landscape: landscape)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                }
             }
+            .animation(.easeOut(duration: 0.16), value: showMenu)
         }
         .statusBarHidden(true)
         .onAppear(perform: startIfNeeded)
         .onDisappear { session.stop() }
         .onChange(of: touchMask) { session.setTouchButtons($0) }
         .onChange(of: session.menuRequest) { _ in
-            if sheet == nil { showMenu = true }
+            if sheet == nil { showMenu.toggle() }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
@@ -88,21 +112,6 @@ struct GameScreen: View {
         }
         .onChange(of: showMenu) { _ in session.setPaused(isPausedByUI) }
         .onChange(of: sheet?.id) { _ in session.setPaused(isPausedByUI) }
-        .confirmationDialog(game.title, isPresented: $showMenu, titleVisibility: .visible) {
-            Button("Lưu nhanh…") { sheet = .save }
-            Button("Tải bản lưu nhanh…") { sheet = .load }
-            Button(session.isFastForward ? "Tắt tăng tốc" : "Tăng tốc") {
-                session.setFastForward(!session.isFastForward)
-            }
-            Button("Tuỳ chỉnh core…") { sheet = .coreOptions }
-            Button(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo") {
-                touchControlsOverride = !showTouchControls
-            }
-            Button(smoothVideo ? "Hình sắc nét (pixel)" : "Hình mịn") { smoothVideo.toggle() }
-            Button("Khởi động lại game") { session.reset() }
-            Button("Thoát game", role: .destructive) { exitGame() }
-            Button("Tiếp tục", role: .cancel) {}
-        }
         .sheet(item: $sheet) { item in
             switch item {
             case .save:
@@ -123,27 +132,157 @@ struct GameScreen: View {
         }
     }
 
-    private var topBar: some View {
-        HStack {
-            Button {
-                showMenu = true
-            } label: {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.white.opacity(0.15)))
+    // MARK: Pause menu
+
+    private func pauseMenu(landscape: Bool) -> some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: landscape ? 4 : 3)
+        return ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { showMenu = false }
+
+            VStack(spacing: landscape ? 12 : 16) {
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(game.system.gradient)
+                        .frame(width: 40, height: 40)
+                        .overlay(
+                            Text(game.system.shortName)
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .foregroundColor(.white)
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(game.title)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Text("Đã tạm dừng")
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.6))
+                    }
+                    Spacer()
+                }
+                .foregroundColor(.white)
+
+                LazyVGrid(columns: columns, spacing: 10) {
+                    menuTile("Lưu nhanh", "square.and.arrow.down.fill") { openSheet(.save) }
+                    menuTile("Tải bản lưu", "clock.arrow.circlepath") { openSheet(.load) }
+                    menuTile(session.isFastForward ? "Tắt tăng tốc" : "Tăng tốc", "forward.fill", active: session.isFastForward) {
+                        session.setFastForward(!session.isFastForward)
+                    }
+                    menuTile("Tuỳ chỉnh core", "slider.horizontal.3") { openSheet(.coreOptions) }
+                    menuTile(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo", "gamecontroller.fill", active: showTouchControls) {
+                        touchControlsOverride = !showTouchControls
+                    }
+                    menuTile(smoothVideo ? "Hình mịn" : "Hình pixel", smoothVideo ? "drop.fill" : "square.grid.3x3.fill", active: smoothVideo) {
+                        smoothVideo.toggle()
+                    }
+                    menuTile("Khởi động lại", "arrow.counterclockwise") {
+                        session.reset()
+                        showMenu = false
+                    }
+                    if landscape {
+                        menuTile("Thoát game", "xmark", tint: .red) { exitGame() }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    if !landscape {
+                        Button {
+                            exitGame()
+                        } label: {
+                            Label("Thoát", systemImage: "xmark")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(Capsule().fill(Color.red.opacity(0.22)))
+                                .foregroundColor(Color(red: 1, green: 0.45, blue: 0.45))
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+                    Button {
+                        showMenu = false
+                    } label: {
+                        Label("Tiếp tục", systemImage: "play.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, landscape ? 10 : 13)
+                            .background(Capsule().fill(Theme.accent))
+                            .foregroundColor(.white)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
             }
-            Spacer()
-            if session.isFastForward {
-                Image(systemName: "forward.fill")
-                    .foregroundColor(.white.opacity(0.8))
-                    .padding(10)
-            }
+            .padding(landscape ? 16 : 20)
+            .frame(maxWidth: landscape ? 560 : 420)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 30, y: 10)
+            .padding(.horizontal, 20)
+            .environment(\.colorScheme, .dark)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func menuTile(
+        _ title: String,
+        _ icon: String,
+        active: Bool = false,
+        tint: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundColor(tint ?? (active ? Theme.accent : .white))
+            .frame(maxWidth: .infinity)
+            .frame(height: 62)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(active ? Theme.accent.opacity(0.18) : Color.white.opacity(0.08))
+            )
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private func openSheet(_ item: GameSheet) {
+        showMenu = false
+        sheet = item
+    }
+
+    private var menuButton: some View {
+        Button {
+            showMenu = true
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white.opacity(0.7))
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.white.opacity(0.1)))
+        }
+    }
+
+    @ViewBuilder
+    private var fastForwardBadge: some View {
+        if session.isFastForward {
+            Image(systemName: "forward.fill")
+                .foregroundColor(.white.opacity(0.6))
+                .padding(8)
+        }
+    }
+
+    private var landscapeMenu: some View {
+        VStack(spacing: 8) {
+            menuButton
+            fastForwardBadge
+        }
+        .padding(.leading, 4)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder

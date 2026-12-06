@@ -8,6 +8,9 @@ enum Paths {
     static let saves = documents.appendingPathComponent("saves", isDirectory: true)
     static let states = documents.appendingPathComponent("states", isDirectory: true)
     static let system = documents.appendingPathComponent("system", isDirectory: true)
+    /// Game extracted from a .zip, rewritten each time a zipped game starts.
+    static let unzipped = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("unzipped", isDirectory: true)
 
     static func ensure() {
         for dir in [roms, saves, states, system] {
@@ -87,11 +90,29 @@ enum GameSystem: String, CaseIterable, Identifiable {
         let ext = url.pathExtension.lowercased()
         return allCases.first { $0.extensions.contains(ext) }
     }
+
+    /// Like detect, but also looks inside .zip files (first supported file wins).
+    static func detectGame(_ url: URL) -> (system: GameSystem, entry: String?)? {
+        guard url.pathExtension.lowercased() == "zip" else {
+            return detect(url).map { ($0, nil) }
+        }
+        guard let archive = try? ZipArchive(url: url) else { return nil }
+        for entry in archive.entries where !entry.name.hasSuffix("/") {
+            if let system = detect(URL(fileURLWithPath: entry.name)) {
+                return (system, entry.name)
+            }
+        }
+        return nil
+    }
 }
 
 struct Game: Identifiable, Hashable {
     let url: URL
     let system: GameSystem
+    /// File inside the zip to play, when url is a .zip.
+    var archiveEntry: String? = nil
+    /// Lives in a linked folder outside the app (opened in place, never deleted by the app).
+    var isExternal = false
 
     var id: String { url.path }
     var title: String { url.deletingPathExtension().lastPathComponent }

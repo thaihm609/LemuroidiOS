@@ -37,6 +37,7 @@ final class EmulatorSession: ObservableObject {
             throw EmulatorError.coreMissing(game.system.coreName)
         }
         Paths.ensure()
+        let romURL = try Self.prepareROM(game)
 
         guard lr_core_load(coreURL.path) else {
             throw EmulatorError.failed(Self.lastError)
@@ -45,7 +46,7 @@ final class EmulatorSession: ObservableObject {
         for (key, value) in CoreOptionsStore.values(core: game.system.coreName) {
             lr_add_option_override(key, value)
         }
-        guard lr_game_load(game.url.path, Paths.system.path, Paths.saves.path) else {
+        guard lr_game_load(romURL.path, Paths.system.path, Paths.saves.path) else {
             let message = Self.lastError
             lr_stop()
             throw EmulatorError.failed(message)
@@ -87,6 +88,18 @@ final class EmulatorSession: ObservableObject {
         saveTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.flushSave() }
         }
+    }
+
+    /// Plain ROMs load as they are; zipped ones are extracted to Caches first.
+    /// Saves still use the zip's name (game.title), like Lemuroid on Android.
+    private static func prepareROM(_ game: Game) throws -> URL {
+        guard let entry = game.archiveEntry else { return game.url }
+        let fm = FileManager.default
+        try? fm.removeItem(at: Paths.unzipped)
+        try fm.createDirectory(at: Paths.unzipped, withIntermediateDirectories: true)
+        let destination = Paths.unzipped.appendingPathComponent((entry as NSString).lastPathComponent)
+        try ZipArchive(url: game.url).extract(entry, to: destination)
+        return destination
     }
 
     func stop() {
