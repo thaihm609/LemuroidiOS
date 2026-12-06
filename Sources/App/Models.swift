@@ -1,0 +1,110 @@
+import Foundation
+
+/// Folders inside the app's Documents (visible in the Files app: "On My iPhone > Lemuroid").
+enum Paths {
+    static let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    static let roms = documents.appendingPathComponent("roms", isDirectory: true)
+    /// Battery saves, named like Lemuroid/RetroArch: "<rom name without extension>.srm".
+    static let saves = documents.appendingPathComponent("saves", isDirectory: true)
+    static let states = documents.appendingPathComponent("states", isDirectory: true)
+    static let system = documents.appendingPathComponent("system", isDirectory: true)
+
+    static func ensure() {
+        for dir in [roms, saves, states, system] {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+    }
+}
+
+enum GameSystem: String, CaseIterable, Identifiable {
+    case nes, snes, gb, gbc, gba, genesis, masterSystem, gameGear
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .nes: return "Nintendo (NES)"
+        case .snes: return "Super Nintendo (SNES)"
+        case .gb: return "Game Boy"
+        case .gbc: return "Game Boy Color"
+        case .gba: return "Game Boy Advance"
+        case .genesis: return "Sega Genesis / Mega Drive"
+        case .masterSystem: return "Sega Master System"
+        case .gameGear: return "Sega Game Gear"
+        }
+    }
+
+    /// Same cores Lemuroid uses on Android, so battery saves are interchangeable.
+    var coreName: String {
+        switch self {
+        case .nes: return "fceumm_libretro"
+        case .snes: return "snes9x_libretro"
+        case .gb, .gbc: return "gambatte_libretro"
+        case .gba: return "mgba_libretro"
+        case .genesis, .masterSystem, .gameGear: return "genesis_plus_gx_libretro"
+        }
+    }
+
+    var extensions: [String] {
+        switch self {
+        case .nes: return ["nes"]
+        case .snes: return ["sfc", "smc"]
+        case .gb: return ["gb"]
+        case .gbc: return ["gbc"]
+        case .gba: return ["gba"]
+        case .genesis: return ["md", "gen", "smd", "bin"]
+        case .masterSystem: return ["sms"]
+        case .gameGear: return ["gg"]
+        }
+    }
+
+    /// Face buttons shown on screen, left to right / in a diamond for 4 buttons.
+    var faceButtons: [(label: String, button: RetroButton)] {
+        switch self {
+        case .snes: return [("Y", .y), ("X", .x), ("B", .b), ("A", .a)]
+        case .genesis: return [("A", .y), ("B", .b), ("C", .a)]
+        case .masterSystem, .gameGear: return [("1", .b), ("2", .a)]
+        default: return [("B", .b), ("A", .a)]
+        }
+    }
+
+    var hasShoulders: Bool { self == .snes || self == .gba }
+
+    var hasSelect: Bool {
+        switch self {
+        case .genesis, .masterSystem, .gameGear: return false
+        default: return true
+        }
+    }
+
+    var coreURL: URL? {
+        guard let frameworks = Bundle.main.privateFrameworksURL else { return nil }
+        let url = frameworks.appendingPathComponent("\(coreName).framework/\(coreName)")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    static func detect(_ url: URL) -> GameSystem? {
+        let ext = url.pathExtension.lowercased()
+        return allCases.first { $0.extensions.contains(ext) }
+    }
+}
+
+struct Game: Identifiable, Hashable {
+    let url: URL
+    let system: GameSystem
+
+    var id: String { url.path }
+    var title: String { url.deletingPathExtension().lastPathComponent }
+    var saveURL: URL { Paths.saves.appendingPathComponent(title + ".srm") }
+    var stateURL: URL { Paths.states.appendingPathComponent(title + ".state") }
+}
+
+/// RetroPad button ids (RETRO_DEVICE_ID_JOYPAD_*).
+enum RetroButton: Int {
+    case b = 0, y, select, start, up, down, left, right, a, x, l, r
+
+    var mask: UInt16 { UInt16(1) << UInt16(rawValue) }
+
+    static let directions: UInt16 = RetroButton.up.mask | RetroButton.down.mask |
+        RetroButton.left.mask | RetroButton.right.mask
+}
