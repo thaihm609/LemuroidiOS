@@ -36,6 +36,7 @@ jobs:
         run: |
           [ -n "$ONEDRIVE_CLIENT_ID" ] || echo "::warning::ONEDRIVE_CLIENT_ID not set: OneDrive sync disabled"
           [ -n "$GOOGLE_CLIENT_ID" ] || echo "::warning::GOOGLE_CLIENT_ID not set: Google Drive sync disabled"
+          set -o pipefail
           xcodebuild \
             -project LemuroidiOS.xcodeproj \
             -target LemuroidiOS \
@@ -49,7 +50,16 @@ jobs:
             ONEDRIVE_CLIENT_ID="$ONEDRIVE_CLIENT_ID" \
             GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" \
             GOOGLE_CLIENT_SECRET="$GOOGLE_CLIENT_SECRET" \
-            build
+            build 2>&1 | tee build.log
+
+      - name: Report compiler errors
+        if: failure()
+        run: |
+          [ -f build.log ] || exit 0
+          grep -E "error:" build.log | sed -E 's#^/Users/runner/work/[^/]+/[^/]+/##' | sort -u > errors.txt || true
+          head -n 10 errors.txt | while IFS= read -r line; do echo "::error::$line"; done
+          sed -n '11,20p' errors.txt | while IFS= read -r line; do echo "::warning::$line"; done
+          echo "$(wc -l < errors.txt) error lines in total"
 
       - name: Package IPA
         run: |
