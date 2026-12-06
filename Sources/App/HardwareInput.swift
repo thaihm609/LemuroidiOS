@@ -33,7 +33,7 @@ final class HardwareInput {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         for controller in GCController.controllers() {
-            controller.physicalInputProfile.valueDidChangeHandler = nil
+            controller.extendedGamepad?.valueChangedHandler = nil
         }
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
         padActive.removeAll()
@@ -49,8 +49,9 @@ final class HardwareInput {
         padActive.removeAll()
         keyActive.removeAll()
         for controller in GCController.controllers() {
-            controller.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, _ in
-                Task { @MainActor in self?.read(profile) }
+            // valueChangedHandler exists since iOS 13 (valueDidChangeHandler needs iOS 16).
+            controller.extendedGamepad?.valueChangedHandler = { [weak self] pad, _ in
+                Task { @MainActor in self?.read(pad) }
             }
         }
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = { [weak self] keyboard, _, _, _ in
@@ -139,9 +140,9 @@ final class InputCapture: ObservableObject {
             }
         case .gamepad:
             for controller in GCController.controllers() {
-                controller.physicalInputProfile.valueDidChangeHandler = { [weak self] profile, element in
+                controller.extendedGamepad?.valueChangedHandler = { [weak self] pad, element in
                     guard let button = element as? GCControllerButtonInput, button.isPressed else { return }
-                    guard let name = profile.buttons.first(where: { $0.value === button })?.key else { return }
+                    guard let name = pad.buttons.first(where: { $0.value === button })?.key else { return }
                     Task { @MainActor in self?.deliver(.button(name)) }
                 }
             }
@@ -152,7 +153,7 @@ final class InputCapture: ObservableObject {
         handler = nil
         GCKeyboard.coalesced?.keyboardInput?.keyChangedHandler = nil
         for controller in GCController.controllers() {
-            controller.physicalInputProfile.valueDidChangeHandler = nil
+            controller.extendedGamepad?.valueChangedHandler = nil
         }
     }
 
