@@ -98,6 +98,8 @@ protocol CloudProvider: AnyObject {
         direction: SyncDirection,
         include: ((String) -> Bool)?
     ) async throws -> SyncStats
+    /// Deletes files (relative to remoteFolder) from the cloud. Files that are not there are ignored.
+    func delete(remoteFolder: String, paths: [String]) async throws
 }
 
 // MARK: - HTTP

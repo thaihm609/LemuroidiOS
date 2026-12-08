@@ -248,6 +248,17 @@ final class OneDriveProvider: CloudProvider {
         return itemID
     }
 
+    func delete(remoteFolder: String, paths: [String]) async throws {
+        for path in paths {
+            guard let url = URL(string: "\(approot):/\(encodePath("\(remoteFolder)/\(path)")):") else { continue }
+            var request = URLRequest(url: url)
+            request.httpMethod = "DELETE"
+            let (data, response) = try await send(request)
+            if response.statusCode == 404 { continue }
+            try check(data, response, "delete")
+        }
+    }
+
     private func download(_ item: RemoteItem, to destination: URL) async throws {
         if let link = item.downloadURL, let data = await fetch(link, expectedSize: item.size) {
             try LocalFiles.writeDownloaded(

@@ -14,6 +14,7 @@ struct LibraryView: View {
     /// The game that was open last: synced on its own as soon as it is closed.
     @State private var lastPlayed: Game?
     @State private var importMessage: String?
+    @State private var deletingSavesOf: Game?
     @State private var query = ""
     @State private var recentPaths: [String] = RecentGames.paths()
 
@@ -68,6 +69,20 @@ struct LibraryView: View {
         }
         .onChange(of: sync.isSyncing) { syncing in
             if !syncing { library.refresh() }
+        }
+        .confirmationDialog(
+            "Xoá save của \(deletingSavesOf?.title ?? "")?",
+            isPresented: Binding(get: { deletingSavesOf != nil }, set: { if !$0 { deletingSavesOf = nil } }),
+            titleVisibility: .visible,
+            presenting: deletingSavesOf
+        ) { game in
+            Button("Chỉ xoá save game (.srm)", role: .destructive) { deleteSaves(game, states: false) }
+            Button("Xoá save và cả save state", role: .destructive) { deleteSaves(game, states: true) }
+            Button("Huỷ", role: .cancel) {}
+        } message: { _ in
+            Text(sync.hasAccount
+                ? "Xoá trên iPhone và trên đám mây (máy Android cũng sẽ mất bản này). Không hoàn tác được."
+                : "Xoá trên iPhone. Không hoàn tác được.")
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -165,6 +180,24 @@ struct LibraryView: View {
             importMessage = "\(game.title) chưa có file save hay save state nào."
         } else {
             activeSheet = .share(files)
+        }
+    }
+
+    private func deleteSaves(_ game: Game, states: Bool) {
+        guard !sync.syncingGames.contains(game.id) else {
+            importMessage = "Đang đồng bộ save của \(game.title). Chờ vài giây rồi thử lại."
+            return
+        }
+        Task {
+            do {
+                try await sync.deleteSaves(of: game, states: states)
+                importMessage = sync.hasAccount
+                    ? "Đã xoá save của \(game.title) trên iPhone và trên đám mây."
+                    : "Đã xoá save của \(game.title)."
+            } catch {
+                importMessage = "Chưa xoá gì: không xoá được trên đám mây (\(error.localizedDescription)). Kiểm tra mạng rồi thử lại."
+            }
+            library.refresh()
         }
     }
 
@@ -426,8 +459,13 @@ struct LibraryView: View {
         } label: {
             Label("Xuất save và save state", systemImage: "square.and.arrow.up")
         }
+        Divider()
+        Button(role: .destructive) {
+            deletingSavesOf = game
+        } label: {
+            Label("Xoá save…", systemImage: "externaldrive.badge.minus")
+        }
         if !game.isExternal {
-            Divider()
             Button(role: .destructive) {
                 library.delete(game)
             } label: {

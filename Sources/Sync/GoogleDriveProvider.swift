@@ -242,6 +242,18 @@ final class GoogleDriveProvider: CloudProvider {
         try check(data, response, "upload")
     }
 
+    func delete(remoteFolder: String, paths: [String]) async throws {
+        let remote = try await list(folderID: try await folderID(remoteFolder))
+        for path in paths {
+            guard let item = remote[path], let url = URL(string: api + "/files/\(item.id)") else { continue }
+            var request = URLRequest(url: url)
+            request.httpMethod = "DELETE"
+            let (data, response) = try await send(request)
+            if response.statusCode == 404 { continue }
+            try check(data, response, "delete")
+        }
+    }
+
     private func download(_ item: RemoteItem, to destination: URL) async throws {
         guard item.size > 0 else { return }
         guard let url = makeURL(api + "/files/\(item.id)", ["alt": "media"]) else {

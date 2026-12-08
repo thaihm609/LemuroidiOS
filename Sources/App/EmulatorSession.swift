@@ -166,6 +166,9 @@ final class EmulatorSession: ObservableObject {
         }
         lr_stop()
         PlayingGameFiles.shared.set(nil)
+        // Temporary copies of the game (unzipped ROM, cloud copy) only take space once it is closed.
+        try? FileManager.default.removeItem(at: Paths.unzipped)
+        try? FileManager.default.removeItem(at: Paths.cloudCache)
         isRunning = false
         isFastForward = false
         game = nil

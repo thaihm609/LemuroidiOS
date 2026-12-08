@@ -144,6 +144,40 @@ final class SyncManager: ObservableObject {
         }
     }
 
+    /// Deletes a game's battery save (and, with `states`, its save states and screenshots) on this
+    /// device and in every connected cloud account. The cloud goes first: if it cannot be reached
+    /// nothing is deleted, otherwise the next sync would bring the files back.
+    func deleteSaves(of game: Game, states: Bool) async throws {
+        var targets: [(remote: String, local: URL, paths: [String])] = [
+            ("saves", Paths.saves, [game.saveURL.lastPathComponent]),
+        ]
+        if states {
+            let core = game.system.stateFolder
+            var statePaths: [String] = []
+            var previewPaths: [String] = []
+            for slot in [Game.autoSlot] + Array(Game.stateSlots) {
+                let name = game.stateURL(slot: slot).lastPathComponent
+                statePaths += ["\(core)/\(name)", "\(core)/\(name).metadata"]
+                if slot != Game.autoSlot {
+                    previewPaths.append("\(core)/\(game.statePreviewURL(slot: slot).lastPathComponent)")
+                }
+            }
+            targets.append(("states", Paths.states, statePaths))
+            targets.append(("state-previews", Paths.statePreviews, previewPaths))
+        }
+        for provider in providers where provider.isAvailable && provider.isSignedIn {
+            for target in targets where provider.syncsStates || target.remote == "saves" {
+                try await provider.delete(remoteFolder: target.remote, paths: target.paths)
+            }
+        }
+        let fm = FileManager.default
+        for target in targets {
+            for path in target.paths {
+                try? fm.removeItem(at: target.local.appendingPathComponent(path))
+            }
+        }
+    }
+
     nonisolated private static let folders: [(remote: String, local: URL, isState: Bool)] = [
         ("saves", Paths.saves, false),
         ("states", Paths.states, true),
