@@ -1,9 +1,22 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 private struct ProviderBox: Identifiable {
     let provider: CloudProvider
     var id: String { provider.name }
+}
+
+private enum BackupSheet: Identifiable {
+    case share(URL)
+    case restore
+
+    var id: String {
+        switch self {
+        case let .share(url): return url.path
+        case .restore: return "restore"
+        }
+    }
 }
 
 private enum PendingDirection: Identifiable {
@@ -19,6 +32,8 @@ struct SettingsView: View {
     @AppStorage("autoSaveState") private var autoSaveState = true
     @State private var login: ProviderBox?
     @State private var pending: PendingDirection?
+    @State private var backupSheet: BackupSheet?
+    @State private var backupStatus = ""
 
     var body: some View {
         NavigationView {
@@ -49,6 +64,25 @@ struct SettingsView: View {
                 }
 
                 Section(
+                    header: Text("Sao lưu save"),
+                    footer: Text("Một file .zip gồm saves, states và state-previews, cùng cấu trúc với Lemuroid Android. Khi khôi phục, file đang có trên máy được giữ lại trong thư mục backups.")
+                ) {
+                    Button("Xuất toàn bộ save (.zip)") {
+                        do {
+                            backupSheet = .share(try SaveTransfer.makeBackupZip())
+                        } catch {
+                            backupStatus = error.localizedDescription
+                        }
+                    }
+                    Button("Khôi phục từ file .zip") { backupSheet = .restore }
+                    if !backupStatus.isEmpty {
+                        Text(backupStatus)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Section(
                     header: Text("Lưu tự động"),
                     footer: Text("Giống Lemuroid Android: khi thoát game, app lưu một save state và lần sau mở game sẽ chơi tiếp từ đó. Muốn chơi lại từ save trong game, dùng Khởi động lại trong menu.")
                 ) {
@@ -66,9 +100,26 @@ struct SettingsView: View {
                 }
 
                 Section(header: Text("Thư mục")) {
-                    Text("App Tệp → Trên iPhone → Lemuroid: roms (game), saves (.srm), states (lưu nhanh), system (BIOS).")
+                    Text("App Tệp → Trên iPhone → Lemuroid: roms (game), saves (.srm), states và state-previews (save state), system (BIOS), backups (save cũ trước khi nhập hoặc khôi phục).")
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                }
+            }
+            .sheet(item: $backupSheet) { item in
+                switch item {
+                case let .share(url):
+                    ShareSheet(items: [url]).ignoresSafeArea()
+                case .restore:
+                    DocumentPicker(types: [.zip]) { urls in
+                        guard let url = urls.first else { return }
+                        do {
+                            let count = try SaveTransfer.restoreBackup(url)
+                            backupStatus = "Đã khôi phục \(count) file."
+                        } catch {
+                            backupStatus = "Không khôi phục được: \(error.localizedDescription)"
+                        }
+                    }
+                    .ignoresSafeArea()
                 }
             }
             .navigationTitle("Cài đặt")
