@@ -239,18 +239,34 @@ final class OneDriveProvider: CloudProvider {
     }
 
     private func download(_ item: RemoteItem, to destination: URL) async throws {
-        guard let url = URL(string: "\(graph)/me/drive/items/\(item.id)?$select=id,@microsoft.graph.downloadUrl") else {
+        // Personal OneDrive often drops @microsoft.graph.downloadUrl when it is requested through
+        // $select, so read the full item; if the link is still missing, use /content (the same
+        // endpoint Lemuroid Android uses), which redirects to the file.
+        guard let infoURL = URL(string: "\(graph)/me/drive/items/\(item.id)") else {
             throw SyncError.message("URL không hợp lệ")
         }
-        let (body, response) = try await send(URLRequest(url: url))
+        let (body, response) = try await send(URLRequest(url: infoURL))
         try check(body, response, "download info")
-        guard let link = HTTP.json(body)["@microsoft.graph.downloadUrl"] as? String,
-              let downloadURL = URL(string: link)
-        else { throw SyncError.message("OneDrive: thiếu link tải") }
 
-        let (content, contentResponse) = try await HTTP.session.data(from: downloadURL)
-        guard let http = contentResponse as? HTTPURLResponse else { throw SyncError.message("Không có phản hồi") }
-        try check(content, http, "download")
+        let content: Data
+        if let link = HTTP.json(body)["@microsoft.graph.downloadUrl"] as? String,
+           let downloadURL = URL(string: link) {
+            // Pre-authenticated link: no bearer token.
+            let (data, contentResponse) = try await HTTP.session.data(from: downloadURL)
+            guard let http = contentResponse as? HTTPURLResponse else { throw SyncError.message("Không có phản hồi") }
+            try check(data, http, "download")
+            content = data
+        } else {
+            guard let contentURL = URL(string: "\(graph)/me/drive/items/\(item.id)/content") else {
+                throw SyncError.message("URL không hợp lệ")
+            }
+            let (data, contentResponse) = try await send(URLRequest(url: contentURL))
+            try check(data, contentResponse, "download")
+            content = data
+        }
+        if item.size > 0 && Int64(content.count) != item.size {
+            throw SyncError.message("OneDrive: file tải về không đủ dung lượng")
+        }
         try LocalFiles.write(
             content,
             to: destination,
