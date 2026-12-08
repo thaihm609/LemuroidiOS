@@ -13,10 +13,17 @@ nên file save `.srm` dùng chung được giữa hai bên.
 | Game Boy / Game Boy Color | .gb .gbc | gambatte |
 | Game Boy Advance | .gba | mgba |
 | Nintendo DS | .nds | melonds (hoặc desmume nếu buildbot không có melonds) |
+| Arcade | .zip (bộ ROM FBNeo) | fbneo (hoặc mame2003_plus) |
 | Sega Genesis / Mega Drive | .md .gen .smd .bin | genesis_plus_gx |
 | Sega Master System / Game Gear | .sms .gg | genesis_plus_gx |
 
 Game nén `.zip` của mọi hệ máy đều chạy được. Nintendo DS: chạm vào màn hình dưới để điều khiển cảm ứng.
+
+Arcade: để nguyên file zip của bộ ROM (không giải nén), tốt nhất trong thư mục có tên `arcade`, `fbneo`,
+`mame` hoặc `neogeo`. Game Neo Geo cần thêm `neogeo.zip` (BIOS) đặt cùng thư mục với game hoặc trong
+`Documents/system/fbneo/`. Nút SELECT là COIN (bỏ xu).
+
+Cheat: menu tạm dừng → Cheat. Nhập mã tay hoặc nhập file `.cht` của RetroArch; lưu tại `Documents/cheats/`.
 iOS không cho app dùng JIT nên DS chạy bằng trình thông dịch, máy đời cũ có thể chậm. Nếu core báo thiếu BIOS,
 chép `bios7.bin`, `bios9.bin`, `firmware.bin` vào thư mục `system` của app.
 

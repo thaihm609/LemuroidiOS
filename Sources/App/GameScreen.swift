@@ -1,9 +1,10 @@
 import SwiftUI
 
 private enum GameSheet: Identifiable {
-    case save, load, coreOptions, screens
+    case save, load, coreOptions, screens, cheats
     var id: Int {
         switch self {
+        case .cheats: return 4
         case .save: return 0
         case .load: return 1
         case .coreOptions: return 2
@@ -61,9 +62,10 @@ struct GameScreen: View {
                         .padding(.trailing, 10)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 } else {
+                    let videoHeight = portraitVideoHeight(geo.size)
                     VStack(spacing: 0) {
                         EmulatorView(aspect: session.aspect, smooth: smoothVideo, touchScreen: game.system.hasTouchScreen)
-                            .frame(height: min(geo.size.width / max(session.aspect, 0.5), geo.size.height * 0.55))
+                            .frame(height: videoHeight)
                         // Portrait: menu sits in its own row under the picture, never on top of it.
                         HStack {
                             menuButton
@@ -75,8 +77,7 @@ struct GameScreen: View {
                         .padding(.vertical, 6)
                         Spacer(minLength: 0)
                         if showTouchControls {
-                            controls(landscape: false)
-                                .padding(.bottom, 12)
+                            portraitControls(available: geo.size.height - videoHeight - Self.menuRowHeight)
                         }
                     }
                 }
@@ -132,6 +133,8 @@ struct GameScreen: View {
                 CoreOptionsView(session: session)
             case .screens:
                 ScreenLayoutView(session: session)
+            case .cheats:
+                CheatsView(game: game, session: session)
             }
         }
         .alert(
@@ -177,10 +180,11 @@ struct GameScreen: View {
 
                 LazyVGrid(columns: columns, spacing: 10) {
                     menuTile("Lưu nhanh", "square.and.arrow.down.fill") { openSheet(.save) }
-                    menuTile("Tải bản lưu", "clock.arrow.circlepath") { openSheet(.load) }
+                    menuTile("Tải bản lưu", "square.and.arrow.up.fill") { openSheet(.load) }
                     menuTile(session.isFastForward ? "Tắt tăng tốc" : "Tăng tốc", "forward.fill", active: session.isFastForward) {
                         session.setFastForward(!session.isFastForward)
                     }
+                    menuTile("Cheat", "wand.and.stars") { openSheet(.cheats) }
                     menuTile("Tuỳ chỉnh core", "slider.horizontal.3") { openSheet(.coreOptions) }
                     menuTile(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo", "gamecontroller.fill", active: showTouchControls) {
                         touchControlsOverride = !showTouchControls
@@ -327,7 +331,7 @@ struct GameScreen: View {
             }
             HStack(spacing: 24) {
                 if system.hasSelect {
-                    PadKey(label: "SELECT", button: .select, width: 84, height: 30, mask: $touchMask)
+                    PadKey(label: system.selectLabel, button: .select, width: 84, height: 30, mask: $touchMask)
                         .padGroup(.select, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
                 }
                 PadKey(label: "START", button: .start, width: 84, height: 30, mask: $touchMask)
@@ -337,6 +341,30 @@ struct GameScreen: View {
         .padding(.horizontal, 20)
         .frame(maxHeight: .infinity, alignment: landscape ? .bottom : .center)
         .padding(.bottom, landscape ? 16 : 0)
+    }
+
+    // MARK: Portrait sizing
+
+    private static let menuRowHeight: CGFloat = 52
+    /// Height the portrait controls need at full size (shoulders + d-pad + start/select + margins).
+    private var controlsHeight: CGFloat { game.system.hasShoulders ? 272 : 218 }
+
+    /// The picture fills the screen width. Tall pictures (DS: both screens stacked) may use up to 72 %
+    /// of the height; the controls then shrink to fit what is left.
+    private func portraitVideoHeight(_ size: CGSize) -> CGFloat {
+        let fullWidth = size.width / max(session.aspect, 0.3)
+        let limit = size.height * (game.system.hasTouchScreen ? 0.72 : 0.6)
+        return max(0, min(fullWidth, limit))
+    }
+
+    @ViewBuilder
+    private func portraitControls(available: CGFloat) -> some View {
+        let scale = min(1, max(0.55, available / controlsHeight))
+        controls(landscape: false)
+            .frame(height: controlsHeight - 12)
+            .padding(.bottom, 12)
+            .scaleEffect(scale, anchor: .bottom)
+            .frame(height: max(0, min(available, controlsHeight)), alignment: .bottom)
     }
 
     /// On-screen shortcuts chosen in the layout editor; movable and resizable like the other controls.
@@ -349,7 +377,7 @@ struct GameScreen: View {
                     ShortcutKey(icon: "square.and.arrow.down", label: "Lưu ô 1") { session.saveState(slot: 1) }
                 }
                 if shortcutLoad {
-                    ShortcutKey(icon: "clock.arrow.circlepath", label: "Tải ô 1") { session.loadState(slot: 1) }
+                    ShortcutKey(icon: "square.and.arrow.up", label: "Tải ô 1") { session.loadState(slot: 1) }
                 }
                 if shortcutFastForward {
                     ShortcutKey(icon: "forward.fill", label: "Tăng tốc", active: session.isFastForward) {

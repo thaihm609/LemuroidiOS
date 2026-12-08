@@ -140,7 +140,8 @@ extension View {
     }
 }
 
-/// Small outline button for the on-screen shortcuts (quick save, quick load, fast forward, DS screens).
+/// Small icon-only outline button for the on-screen shortcuts (quick save, quick load, fast forward,
+/// DS screens). The label is read by VoiceOver.
 struct ShortcutKey: View {
     let icon: String
     let label: String
@@ -149,12 +150,10 @@ struct ShortcutKey: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: icon).font(.system(size: 15, weight: .regular))
-                Text(label).font(.system(size: 9, weight: .medium))
-            }
+            Image(systemName: icon)
+                .font(.system(size: 19, weight: .regular))
             .foregroundColor(.white)
-            .frame(width: 54, height: 42)
+            .frame(width: 46, height: 40)
             .background(
                 RoundedRectangle(cornerRadius: 10)
                     .fill(active ? Color.white.opacity(0.28) : Color.black.opacity(0.001))
@@ -162,6 +161,7 @@ struct ShortcutKey: View {
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.9), lineWidth: 2))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 

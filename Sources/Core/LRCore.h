@@ -61,4 +61,9 @@ bool lr_load_state(const char *path);
 bool lr_load_state_data(const void *data, size_t size);
 void lr_reset(void);
 
+/// Cheats (Game Genie, Action Replay, GameShark… as the core understands them).
+bool lr_cheats_supported(void);
+void lr_cheat_reset(void);
+void lr_cheat_set(unsigned index, bool enabled, const char *code);
+
 #endif

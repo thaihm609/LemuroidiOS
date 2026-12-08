@@ -9,6 +9,8 @@ TMP="$(mktemp -d)"
 REQUIRED="snes9x mgba fceumm gambatte genesis_plus_gx"
 # Nintendo DS: melonDS like Lemuroid Android, DeSmuME if melonDS is not on the buildbot.
 NDS_CANDIDATES="melonds desmume"
+# Arcade: FinalBurn Neo like Lemuroid Android, MAME 2003-Plus as a fallback.
+ARCADE_CANDIDATES="fbneo mame2003_plus"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -80,6 +82,20 @@ if [ -n "$nds" ]; then
   echo "::notice::Nintendo DS core: $nds"
 else
   echo "::warning::No Nintendo DS core on the buildbot (tried: $NDS_CANDIDATES)"
+fi
+
+# Optional as well: arcade zips then report the missing core.
+arcade=""
+for core in $ARCADE_CANDIDATES; do
+  if pack "$core"; then
+    arcade="$core"
+    break
+  fi
+done
+if [ -n "$arcade" ]; then
+  echo "::notice::Arcade core: $arcade"
+else
+  echo "::warning::No arcade core on the buildbot (tried: $ARCADE_CANDIDATES)"
 fi
 
 rm -rf "$TMP"

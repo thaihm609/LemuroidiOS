@@ -37,6 +37,9 @@ typedef struct {
     void (*unload_game)(void);
     void *(*get_memory_data)(unsigned);
     size_t (*get_memory_size)(unsigned);
+    // Optional (every core exports them, but some ignore them).
+    void (*cheat_reset)(void);
+    void (*cheat_set)(unsigned, bool, const char *);
 } Core;
 
 static Core core;
@@ -590,6 +593,8 @@ bool lr_core_load(const char *core_path) {
     LOAD_SYM(unload_game, "retro_unload_game");
     LOAD_SYM(get_memory_data, "retro_get_memory_data");
     LOAD_SYM(get_memory_size, "retro_get_memory_size");
+    *(void **)(&core.cheat_reset) = dlsym(core.handle, "retro_cheat_reset");
+    *(void **)(&core.cheat_set) = dlsym(core.handle, "retro_cheat_set");
     return true;
 }
 
@@ -886,6 +891,25 @@ bool lr_load_state_data(const void *data, size_t size) {
     pthread_mutex_unlock(&core_mutex);
     if (!ok) set_error("Cannot load state");
     return ok;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cheats
+
+bool lr_cheats_supported(void) { return core.cheat_reset && core.cheat_set; }
+
+void lr_cheat_reset(void) {
+    if (!game_loaded || !core.cheat_reset) return;
+    pthread_mutex_lock(&core_mutex);
+    core.cheat_reset();
+    pthread_mutex_unlock(&core_mutex);
+}
+
+void lr_cheat_set(unsigned index, bool enabled, const char *code) {
+    if (!game_loaded || !core.cheat_set || !code) return;
+    pthread_mutex_lock(&core_mutex);
+    core.cheat_set(index, enabled, code);
+    pthread_mutex_unlock(&core_mutex);
 }
 
 void lr_reset(void) {

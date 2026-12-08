@@ -24,7 +24,7 @@ enum Paths {
 }
 
 enum GameSystem: String, CaseIterable, Identifiable {
-    case nes, snes, gb, gbc, gba, nds, genesis, masterSystem, gameGear
+    case nes, snes, gb, gbc, gba, nds, genesis, masterSystem, gameGear, arcade
 
     var id: String { rawValue }
 
@@ -39,6 +39,7 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .genesis: return "Sega Genesis / Mega Drive"
         case .masterSystem: return "Sega Master System"
         case .gameGear: return "Sega Game Gear"
+        case .arcade: return "Arcade (FBNeo)"
         }
     }
 
@@ -52,6 +53,8 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .gb, .gbc: return "gambatte_libretro"
         case .gba: return "mgba_libretro"
         case .genesis, .masterSystem, .gameGear: return "genesis_plus_gx_libretro"
+        // FinalBurn Neo like Lemuroid Android; MAME 2003-Plus when the build could only bundle that one.
+        case .arcade: return Self.bundledCore(["fbneo_libretro", "mame2003_plus_libretro"])
         }
     }
 
@@ -71,20 +74,24 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .genesis: return ["md", "gen", "smd", "bin"]
         case .masterSystem: return ["sms"]
         case .gameGear: return ["gg"]
+        case .arcade: return []  // zip sets, recognised by detectGame
         }
     }
 
     /// Face buttons shown on screen, left to right / in a diamond for 4 buttons.
     var faceButtons: [(label: String, button: RetroButton)] {
         switch self {
-        case .snes, .nds: return [("Y", .y), ("X", .x), ("B", .b), ("A", .a)]
+        case .snes, .nds, .arcade: return [("Y", .y), ("X", .x), ("B", .b), ("A", .a)]
         case .genesis: return [("A", .y), ("B", .b), ("C", .a)]
         case .masterSystem, .gameGear: return [("1", .b), ("2", .a)]
         default: return [("B", .b), ("A", .a)]
         }
     }
 
-    var hasShoulders: Bool { self == .snes || self == .gba || self == .nds }
+    var hasShoulders: Bool { self == .snes || self == .gba || self == .nds || self == .arcade }
+
+    /// Label of the Select key (arcade games use it to insert a coin).
+    var selectLabel: String { self == .arcade ? "COIN" : "SELECT" }
 
     /// The lower screen takes touches (sent to the core as a libretro pointer).
     var hasTouchScreen: Bool { self == .nds }
@@ -137,18 +144,49 @@ enum GameSystem: String, CaseIterable, Identifiable {
         return allCases.first { $0.extensions.contains(ext) }
     }
 
-    /// Like detect, but also looks inside .zip files (first supported file wins).
+    /// Folder names that mark a zip as an arcade ROM set.
+    private static let arcadeFolderHints = ["arcade", "fbneo", "fba", "mame", "neogeo", "cps1", "cps2", "cps3"]
+    /// BIOS / device sets the arcade core reads itself: not games.
+    private static let arcadeBiosSets: Set<String> = [
+        "neogeo", "pgm", "skns", "decocass", "isgsm", "nmk004", "ym2608", "cchip", "bubsys",
+        "namcoc69", "namcoc70", "namcoc75", "midssio", "qsound", "hiscore", "coleco", "msx", "spectrum",
+    ]
+    /// Files that never belong to a ROM set (a zip of saves or pictures is not a game).
+    private static let notRomExtensions: Set<String> = [
+        "srm", "sav", "state", "metadata", "json", "jpg", "jpeg", "png", "pdf", "ipa", "cht", "zip",
+    ]
+
+    /// Like detect, but also looks inside .zip files. A zip with one console ROM plays that ROM;
+    /// otherwise a zip of ROM chips (or one in an "arcade"/"mame"/"neogeo"… folder) is an arcade game,
+    /// given to the arcade core as it is.
     static func detectGame(_ url: URL) -> (system: GameSystem, entry: String?)? {
         guard url.pathExtension.lowercased() == "zip" else {
             return detect(url).map { ($0, nil) }
         }
-        guard let archive = try? ZipArchive(url: url) else { return nil }
-        for entry in archive.entries where !entry.name.hasSuffix("/") {
-            if let system = detect(URL(fileURLWithPath: entry.name)) {
-                return (system, entry.name)
-            }
+        let setName = url.deletingPathExtension().lastPathComponent.lowercased()
+        if arcadeBiosSets.contains(setName) { return nil }
+        let folders = url.deletingLastPathComponent().pathComponents.map { $0.lowercased() }
+        if folders.contains(where: { folder in arcadeFolderHints.contains { folder.contains($0) } }) {
+            return (.arcade, nil)
         }
-        return nil
+
+        guard let archive = try? ZipArchive(url: url) else { return nil }
+        let files = archive.entries.map(\.name).filter { !$0.hasSuffix("/") }
+        guard !files.isEmpty else { return nil }
+        var binary: (GameSystem, String)?
+        for name in files {
+            guard let system = detect(URL(fileURLWithPath: name)) else { continue }
+            // ".bin" is also the usual name of arcade ROM chips: only trust it in a small zip.
+            if URL(fileURLWithPath: name).pathExtension.lowercased() == "bin" {
+                if binary == nil { binary = (system, name) }
+                continue
+            }
+            return (system, name)
+        }
+        if let binary, files.count <= 2 { return binary }
+        let extensions = files.map { URL(fileURLWithPath: $0).pathExtension.lowercased() }
+        if extensions.contains(where: { notRomExtensions.contains($0) }) { return nil }
+        return (.arcade, nil)
     }
 }
 

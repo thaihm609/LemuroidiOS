@@ -23,6 +23,7 @@ final class EmulatorSession: ObservableObject {
     @Published private(set) var isFastForward = false
     /// Incremented when a controller/keyboard shortcut asks for the in-game menu.
     @Published private(set) var menuRequest = 0
+    @Published private(set) var cheatsSupported = false
 
     private(set) var game: Game?
     private var keepAutoSave = false
@@ -63,6 +64,8 @@ final class EmulatorSession: ObservableObject {
         let resume = restoreAutoSave(game)
         // An auto save that could not be loaded is kept as it is, not replaced when leaving the game.
         keepAutoSave = resume == .failed
+        cheatsSupported = lr_cheats_supported()
+        applyCheats(CheatStore.load(game))
 
         var info = LRAVInfo()
         lr_get_av_info(&info)
@@ -116,6 +119,19 @@ final class EmulatorSession: ObservableObject {
         let destination = Paths.unzipped.appendingPathComponent((entry as NSString).lastPathComponent)
         try ZipArchive(url: game.url).extract(entry, to: destination)
         return destination
+    }
+
+    /// Sends the enabled cheats to the core (all of them again: libretro has no "remove one").
+    func applyCheats(_ cheats: [Cheat]) {
+        guard lr_cheats_supported() else { return }
+        lr_cheat_reset()
+        var index: UInt32 = 0
+        for cheat in cheats where cheat.enabled {
+            let code = cheat.coreCode
+            guard !code.isEmpty else { continue }
+            lr_cheat_set(index, true, code)
+            index += 1
+        }
     }
 
     func stop() {
