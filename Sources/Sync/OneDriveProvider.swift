@@ -128,20 +128,26 @@ final class OneDriveProvider: CloudProvider {
         let size: Int64
         let modifiedSeconds: Int64
         let quickXorHash: String?
+        /// Pre-authenticated link from the listing (valid about an hour), so a download is one request.
+        let downloadURL: URL?
     }
 
-    private static let select = "$select=id,name,size,file,folder,fileSystemInfo"
+    /// No $select: with it, personal OneDrive leaves out @microsoft.graph.downloadUrl.
+    private static let childrenQuery = "children?$top=999"
 
-    private func list(folder: String) async throws -> [String: RemoteItem] {
+    /// Lists every file under approot/folder. Sub folders that `include` rules out
+    /// (e.g. states of cores this app does not have) are not walked.
+    private func list(folder: String, include: ((String) -> Bool)?) async throws -> [String: RemoteItem] {
         var result: [String: RemoteItem] = [:]
-        let first = "\(approot):/\(encodePath(folder)):/children?$top=999&\(Self.select)"
-        try await walk(first, prefix: "", into: &result, allowMissing: true)
+        let first = "\(approot):/\(encodePath(folder)):/\(Self.childrenQuery)"
+        try await walk(first, prefix: "", include: include, into: &result, allowMissing: true)
         return result
     }
 
     private func walk(
         _ firstURL: String,
         prefix: String,
+        include: ((String) -> Bool)?,
         into result: inout [String: RemoteItem],
         allowMissing: Bool
     ) async throws {
@@ -155,8 +161,10 @@ final class OneDriveProvider: CloudProvider {
                 guard let name = item["name"] as? String, let id = item["id"] as? String else { continue }
                 let path = prefix.isEmpty ? name : "\(prefix)/\(name)"
                 if item["folder"] != nil {
-                    let children = "\(graph)/me/drive/items/\(id)/children?$top=999&\(Self.select)"
-                    try await walk(children, prefix: path, into: &result, allowMissing: false)
+                    // A folder is walked when a file directly inside it could be included.
+                    if let include, !include("\(path)/_") { continue }
+                    let children = "\(graph)/me/drive/items/\(id)/\(Self.childrenQuery)"
+                    try await walk(children, prefix: path, include: include, into: &result, allowMissing: false)
                 } else if let file = item["file"] as? [String: Any] {
                     let info = item["fileSystemInfo"] as? [String: Any]
                     let modified = CloudDates.parse(info?["lastModifiedDateTime"] as? String)
@@ -165,7 +173,8 @@ final class OneDriveProvider: CloudProvider {
                         id: id,
                         size: item.int64("size") ?? 0,
                         modifiedSeconds: Int64((modified?.timeIntervalSince1970 ?? 0).rounded(.down)),
-                        quickXorHash: hashes?["quickXorHash"] as? String
+                        quickXorHash: hashes?["quickXorHash"] as? String,
+                        downloadURL: (item["@microsoft.graph.downloadUrl"] as? String).flatMap(URL.init(string:))
                     )
                 }
             }
@@ -240,6 +249,28 @@ final class OneDriveProvider: CloudProvider {
     }
 
     private func download(_ item: RemoteItem, to destination: URL) async throws {
+        if let link = item.downloadURL, let data = await fetch(link, expectedSize: item.size) {
+            try LocalFiles.write(
+                data,
+                to: destination,
+                modified: Date(timeIntervalSince1970: TimeInterval(item.modifiedSeconds))
+            )
+            return
+        }
+        try await downloadFresh(item, to: destination)
+    }
+
+    /// The body of a pre-authenticated link, or nil if it failed (e.g. the link expired).
+    private func fetch(_ link: URL, expectedSize: Int64) async -> Data? {
+        guard let result = try? await HTTP.session.data(from: link),
+              let http = result.1 as? HTTPURLResponse, http.statusCode == 200,
+              expectedSize <= 0 || Int64(result.0.count) == expectedSize
+        else { return nil }
+        return result.0
+    }
+
+    /// Asks for a new link (the one from the listing was missing or expired).
+    private func downloadFresh(_ item: RemoteItem, to destination: URL) async throws {
         // Personal OneDrive often drops @microsoft.graph.downloadUrl when it is requested through
         // $select, so read the full item; if the link is still missing, use /content (the same
         // endpoint Lemuroid Android uses), which redirects to the file.
@@ -283,49 +314,100 @@ final class OneDriveProvider: CloudProvider {
         direction: SyncDirection,
         include: ((String) -> Bool)?
     ) async throws -> SyncStats {
-        let remote = try await list(folder: remoteFolder)
+        _ = try await accessToken()  // refresh once up front, not from several transfers at the same time
+        let remote = try await list(folder: remoteFolder, include: include)
         let local = LocalFiles.list(localFolder)
+        let paths = Set(remote.keys).union(local.keys).sorted().filter { include?($0) ?? true }
         var stats = SyncStats()
 
-        for path in Set(remote.keys).union(local.keys).sorted() where include?(path) ?? true {
-            do {
-                switch (remote[path], local[path]) {
-                case let (remoteItem?, nil):
-                    try await download(remoteItem, to: localFolder.appendingPathComponent(path))
-                    stats.downloaded += 1
-                case let (nil, localFile?):
-                    try await upload(folder: remoteFolder, path: path, file: localFile)
-                    stats.uploaded += 1
-                case let (remoteItem?, localFile?):
-                    let localSeconds = localFile.modifiedSeconds
-                    if direction == .newest && localSeconds == remoteItem.modifiedSeconds { continue }
-                    if let remoteHash = remoteItem.quickXorHash,
-                       remoteItem.size == localFile.size,
-                       QuickXorHash.of(localFile.url) == remoteHash {
-                        // Same content, only the time differs: align it, nothing to transfer.
-                        if localSeconds != remoteItem.modifiedSeconds {
-                            LocalFiles.setModified(
-                                localFile.url,
-                                Date(timeIntervalSince1970: TimeInterval(remoteItem.modifiedSeconds))
-                            )
-                        }
-                        continue
-                    }
-                    if direction.shouldUpload(local: localSeconds, remote: remoteItem.modifiedSeconds) {
-                        try await upload(folder: remoteFolder, path: path, file: localFile)
-                        stats.uploaded += 1
-                    } else {
-                        try await download(remoteItem, to: localFile.url)
-                        stats.downloaded += 1
-                    }
-                case (nil, nil):
-                    break
+        let job = Job(
+            remote: remote,
+            local: local,
+            localFolder: localFolder,
+            remoteFolder: remoteFolder,
+            direction: direction
+        )
+
+        // Several transfers at the same time, like Lemuroid Android.
+        await withTaskGroup(of: Outcome.self) { group in
+            var queue = paths.makeIterator()
+            for _ in 0..<Self.parallelTransfers {
+                guard let path = queue.next() else { break }
+                group.addTask { await self.syncFile(path, job) }
+            }
+            for await outcome in group {
+                switch outcome {
+                case .uploaded: stats.uploaded += 1
+                case .downloaded: stats.downloaded += 1
+                case .unchanged: break
+                case let .failed(message):
+                    stats.failed += 1
+                    if stats.firstError == nil { stats.firstError = message }
                 }
-            } catch {
-                stats.failed += 1
-                if stats.firstError == nil { stats.firstError = error.localizedDescription }
+                if let path = queue.next() {
+                    group.addTask { await self.syncFile(path, job) }
+                }
             }
         }
         return stats
+    }
+
+    private static let parallelTransfers = 4
+
+    private struct Job {
+        let remote: [String: RemoteItem]
+        let local: [String: LocalFile]
+        let localFolder: URL
+        let remoteFolder: String
+        let direction: SyncDirection
+    }
+
+    private enum Outcome {
+        case uploaded, downloaded, unchanged
+        case failed(String)
+    }
+
+    private func syncFile(_ path: String, _ job: Job) async -> Outcome {
+        let remoteItem = job.remote[path]
+        let localFile = job.local[path]
+        let localFolder = job.localFolder
+        let remoteFolder = job.remoteFolder
+        let direction = job.direction
+        do {
+            switch (remoteItem, localFile) {
+            case let (remoteItem?, nil):
+                try await download(remoteItem, to: localFolder.appendingPathComponent(path))
+                return .downloaded
+            case let (nil, localFile?):
+                try await upload(folder: remoteFolder, path: path, file: localFile)
+                return .uploaded
+            case let (remoteItem?, localFile?):
+                let localSeconds = localFile.modifiedSeconds
+                if direction == .newest && localSeconds == remoteItem.modifiedSeconds { return .unchanged }
+                if let remoteHash = remoteItem.quickXorHash,
+                   remoteItem.size == localFile.size,
+                   QuickXorHash.of(localFile.url) == remoteHash {
+                    // Same content, only the time differs: align it, nothing to transfer.
+                    if localSeconds != remoteItem.modifiedSeconds {
+                        LocalFiles.setModified(
+                            localFile.url,
+                            Date(timeIntervalSince1970: TimeInterval(remoteItem.modifiedSeconds))
+                        )
+                    }
+                    return .unchanged
+                }
+                if direction.shouldUpload(local: localSeconds, remote: remoteItem.modifiedSeconds) {
+                    try await upload(folder: remoteFolder, path: path, file: localFile)
+                    return .uploaded
+                } else {
+                    try await download(remoteItem, to: localFile.url)
+                    return .downloaded
+                }
+            case (nil, nil):
+                return .unchanged
+            }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
     }
 }
