@@ -1,12 +1,13 @@
 import SwiftUI
 
 private enum GameSheet: Identifiable {
-    case save, load, coreOptions
+    case save, load, coreOptions, screens
     var id: Int {
         switch self {
         case .save: return 0
         case .load: return 1
         case .coreOptions: return 2
+        case .screens: return 3
         }
     }
 }
@@ -25,12 +26,19 @@ struct GameScreen: View {
     @State private var started = false
     @State private var touchControlsOverride: Bool?
     @AppStorage("smoothVideo") private var smoothVideo = false
+    @AppStorage(Shortcuts.saveKey) private var shortcutSave = true
+    @AppStorage(Shortcuts.loadKey) private var shortcutLoad = true
+    @AppStorage(Shortcuts.fastForwardKey) private var shortcutFastForward = true
+    @AppStorage(Shortcuts.screensKey) private var shortcutScreens = true
+    @StateObject private var layout = ControlLayoutStore()
+    @State private var editingControls = false
+    @State private var selectedGroup: PadGroup?
 
     private var showTouchControls: Bool {
-        touchControlsOverride ?? !session.hasHardwareController
+        editingControls || (touchControlsOverride ?? !session.hasHardwareController)
     }
 
-    private var isPausedByUI: Bool { showMenu || sheet != nil }
+    private var isPausedByUI: Bool { showMenu || sheet != nil || editingControls }
 
     var body: some View {
         GeometryReader { geo in
@@ -48,6 +56,10 @@ struct GameScreen: View {
                     }
                     // Landscape: the picture is centred, so the corner sits in the black side bar.
                     landscapeMenu
+                    shortcutsBar(landscape: true)
+                        .padding(.top, 6)
+                        .padding(.trailing, 10)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 } else {
                     VStack(spacing: 0) {
                         EmulatorView(aspect: session.aspect, smooth: smoothVideo, touchScreen: game.system.hasTouchScreen)
@@ -55,8 +67,9 @@ struct GameScreen: View {
                         // Portrait: menu sits in its own row under the picture, never on top of it.
                         HStack {
                             menuButton
-                            Spacer()
                             fastForwardBadge
+                            Spacer()
+                            shortcutsBar(landscape: false)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -78,6 +91,12 @@ struct GameScreen: View {
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, 56)
                         .allowsHitTesting(false)
+                }
+
+                if editingControls {
+                    editPanel(landscape: landscape)
+                        .frame(maxHeight: .infinity, alignment: landscape ? .center : .top)
+                        .padding(.top, landscape ? 0 : 40)
                 }
 
                 if showMenu {
@@ -111,6 +130,8 @@ struct GameScreen: View {
                 StateSlotsView(game: game, mode: .load) { session.loadState(slot: $0) }
             case .coreOptions:
                 CoreOptionsView(session: session)
+            case .screens:
+                ScreenLayoutView(session: session)
             }
         }
         .alert(
@@ -166,6 +187,14 @@ struct GameScreen: View {
                     }
                     menuTile(smoothVideo ? "Hình mịn" : "Hình pixel", smoothVideo ? "drop.fill" : "square.grid.3x3.fill", active: smoothVideo) {
                         smoothVideo.toggle()
+                    }
+                    menuTile("Chỉnh nút ảo", "arrow.up.and.down.and.arrow.left.and.right") {
+                        showMenu = false
+                        selectedGroup = nil
+                        editingControls = true
+                    }
+                    if game.system.hasTouchScreen {
+                        menuTile("Màn hình DS", "rectangle.split.1x2") { openSheet(.screens) }
                     }
                     menuTile("Khởi động lại", "arrow.counterclockwise") {
                         session.reset()
@@ -283,25 +312,144 @@ struct GameScreen: View {
             if system.hasShoulders {
                 HStack {
                     PadKey(label: "L", button: .l, width: 96, height: 40, mask: $touchMask)
+                        .padGroup(.l, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
                     Spacer()
                     PadKey(label: "R", button: .r, width: 96, height: 40, mask: $touchMask)
+                        .padGroup(.r, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
                 }
             }
             HStack(alignment: .center) {
                 DPadView(mask: $touchMask, size: landscape ? 140 : 156)
+                    .padGroup(.dpad, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
                 Spacer()
                 FaceButtonsView(system: system, mask: $touchMask, size: landscape ? 56 : 62)
+                    .padGroup(.face, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
             }
             HStack(spacing: 24) {
                 if system.hasSelect {
                     PadKey(label: "SELECT", button: .select, width: 84, height: 30, mask: $touchMask)
+                        .padGroup(.select, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
                 }
                 PadKey(label: "START", button: .start, width: 84, height: 30, mask: $touchMask)
+                    .padGroup(.start, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
             }
         }
         .padding(.horizontal, 20)
         .frame(maxHeight: .infinity, alignment: landscape ? .bottom : .center)
         .padding(.bottom, landscape ? 16 : 0)
+    }
+
+    /// On-screen shortcuts chosen in the layout editor; movable and resizable like the other controls.
+    @ViewBuilder
+    private func shortcutsBar(landscape: Bool) -> some View {
+        let showScreens = shortcutScreens && game.system.hasTouchScreen
+        if shortcutSave || shortcutLoad || shortcutFastForward || showScreens {
+            HStack(spacing: 8) {
+                if shortcutSave {
+                    ShortcutKey(icon: "square.and.arrow.down", label: "Lưu ô 1") { session.saveState(slot: 1) }
+                }
+                if shortcutLoad {
+                    ShortcutKey(icon: "clock.arrow.circlepath", label: "Tải ô 1") { session.loadState(slot: 1) }
+                }
+                if shortcutFastForward {
+                    ShortcutKey(icon: "forward.fill", label: "Tăng tốc", active: session.isFastForward) {
+                        session.setFastForward(!session.isFastForward)
+                    }
+                }
+                if showScreens {
+                    ShortcutKey(icon: "rectangle.split.1x2", label: "Màn hình") { session.cycleScreenLayout() }
+                }
+            }
+            .opacity(landscape ? 0.8 : 1)
+            .padGroup(.shortcuts, landscape: landscape, editing: editingControls, layout: layout, selected: $selectedGroup)
+        }
+    }
+
+    // MARK: Layout editor
+
+    private func editPanel(landscape: Bool) -> some View {
+        let scale = Binding<Double>(
+            get: { layout.item(selectedGroup ?? .dpad, landscape: landscape).scale },
+            set: { value in
+                for group in selectedGroup.map({ [$0] }) ?? PadGroup.allCases {
+                    var item = layout.item(group, landscape: landscape)
+                    item.scale = value
+                    layout.set(item, for: group, landscape: landscape)
+                }
+            }
+        )
+        return VStack(spacing: 10) {
+            Text("Chỉnh nút ảo (\(landscape ? "màn ngang" : "màn dọc"))")
+                .font(.headline)
+            Text(selectedGroup.map { "Đang chọn: \($0.title). Chạm chỗ trống trong khung này để chọn tất cả." }
+                ?? "Kéo các nút để di chuyển. Chạm một cụm nút để chọn, rồi kéo thanh dưới để đổi kích thước (chưa chọn = tất cả).")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.75))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Image(systemName: "minus.magnifyingglass")
+                Slider(value: scale, in: ControlLayoutStore.scaleRange, onEditingChanged: { editing in
+                    if !editing { layout.save() }
+                })
+                Image(systemName: "plus.magnifyingglass")
+            }
+            HStack(spacing: 6) {
+                shortcutToggle("Lưu", $shortcutSave)
+                shortcutToggle("Tải", $shortcutLoad)
+                shortcutToggle("Tăng tốc", $shortcutFastForward)
+                if game.system.hasTouchScreen {
+                    shortcutToggle("Màn hình", $shortcutScreens)
+                }
+            }
+            HStack(spacing: 10) {
+                Button {
+                    layout.reset(landscape: landscape)
+                    selectedGroup = nil
+                } label: {
+                    Text("Mặc định")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                }
+                Button {
+                    layout.save()
+                    selectedGroup = nil
+                    editingControls = false
+                } label: {
+                    Text("Xong")
+                        .bold()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(Theme.accent))
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundColor(.white)
+        .padding(16)
+        .frame(maxWidth: 380)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Color(white: 0.1).opacity(0.95)))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.white.opacity(0.15), lineWidth: 1))
+        .onTapGesture { selectedGroup = nil }
+        .padding(.horizontal, 16)
+    }
+
+    /// Shows or hides one on-screen shortcut.
+    private func shortcutToggle(_ title: String, _ isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isOn.wrappedValue ? "checkmark.circle.fill" : "circle")
+                Text(title)
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(isOn.wrappedValue ? Theme.accent.opacity(0.35) : Color.white.opacity(0.1)))
+        }
+        .buttonStyle(.plain)
     }
 
     private func startIfNeeded() {

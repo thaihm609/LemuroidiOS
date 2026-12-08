@@ -130,3 +130,52 @@ struct CoreOptionsView: View {
         )
     }
 }
+
+/// Nintendo DS screen layouts of the running core (both screens, one screen, large + small…).
+@MainActor
+struct ScreenLayoutView: View {
+    @ObservedObject var session: EmulatorSession
+    @State private var option: CoreOption?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            Group {
+                if let option {
+                    List {
+                        Section(footer: Text("Chỉ một màn hình thì hình to và rõ hơn. Chạm vào hình vẫn điều khiển màn hình dưới khi nó đang hiện.")) {
+                            ForEach(option.values, id: \.self) { value in
+                                Button {
+                                    session.setCoreOption(option.key, value)
+                                    dismiss()
+                                } label: {
+                                    HStack {
+                                        Text(EmulatorSession.screenLayoutName(value))
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                        if value == option.current {
+                                            Image(systemName: "checkmark").foregroundColor(Theme.accent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text("Core này không có tuỳ chọn bố cục màn hình.")
+                        .foregroundColor(.secondary)
+                        .padding()
+                }
+            }
+            .navigationTitle("Màn hình DS")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { dismiss() }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+        .onAppear { option = session.screenLayoutOption() }
+    }
+}

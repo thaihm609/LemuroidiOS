@@ -242,6 +242,54 @@ final class EmulatorSession: ObservableObject {
     func setCoreOption(_ key: String, _ value: String) {
         guard let game, lr_set_option(key, value) else { return }
         CoreOptionsStore.set(value, key: key, core: game.system.coreName)
+        // Some options change the picture size (e.g. the DS screen layout): pick it up once the core
+        // has run a frame with the new value.
+        for delay in [0.15, 0.5, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.refreshAspect() }
+        }
+    }
+
+    func refreshAspect() {
+        guard isRunning else { return }
+        let value = CGFloat(lr_get_aspect())
+        if value > 0, abs(value - aspect) > 0.001 { aspect = value }
+    }
+
+    // MARK: Nintendo DS screens
+
+    /// The core's screen layout option (melonDS or DeSmuME), if the running core has one.
+    func screenLayoutOption() -> CoreOption? {
+        coreOptions().first { $0.key == "melonds_screen_layout" || $0.key == "desmume_screens_layout" }
+    }
+
+    /// Readable name of a layout value of either core.
+    static func screenLayoutName(_ value: String) -> String {
+        let v = value.lowercased()
+        if v.contains("hybrid") {
+            return v.contains("bottom") ? "Màn dưới lớn, màn trên nhỏ" : "Màn trên lớn, màn dưới nhỏ"
+        }
+        if v.contains("top only") { return "Chỉ màn hình trên" }
+        if v.contains("bottom only") { return "Chỉ màn hình dưới" }
+        if v.contains("top/bottom") { return "Hai màn: trên / dưới" }
+        if v.contains("bottom/top") { return "Hai màn: dưới / trên" }
+        if v.contains("left/right") { return "Hai màn cạnh nhau" }
+        if v.contains("right/left") { return "Hai màn cạnh nhau (đảo)" }
+        return value
+    }
+
+    /// Quick switch: both screens → top only → bottom only → large top → large bottom → both screens.
+    func cycleScreenLayout() {
+        guard let option = screenLayoutOption() else {
+            show("Core này không đổi được bố cục màn hình")
+            return
+        }
+        let order = ["top/bottom", "top only", "bottom only", "hybrid top", "hybrid/top", "hybrid bottom", "hybrid/bottom"]
+        let cycle = order.compactMap { wanted in option.values.first { $0.lowercased() == wanted } }
+        let values = cycle.isEmpty ? option.values : cycle
+        guard !values.isEmpty else { return }
+        let index = values.firstIndex(of: option.current).map { ($0 + 1) % values.count } ?? 0
+        setCoreOption(option.key, values[index])
+        show(Self.screenLayoutName(values[index]))
     }
 
     private static func currentFramePNG() -> Data? {

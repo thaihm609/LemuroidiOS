@@ -294,8 +294,59 @@ struct LibraryView: View {
         }
     }
 
-    /// One line per game: small system icon, name, details and a menu.
+    /// One line per game: small system icon, name, details and a menu. A long press shows the full name.
+    @ViewBuilder
     private func gameRow(_ game: Game, showSystem: Bool) -> some View {
+        if #available(iOS 16.0, *) {
+            gameRowBody(game, showSystem: showSystem)
+                .contextMenu {
+                    gameActions(game)
+                } preview: {
+                    gamePreview(game)
+                }
+        } else {
+            gameRowBody(game, showSystem: showSystem)
+                .contextMenu { gameActions(game) }
+        }
+    }
+
+    /// Full name and details, shown above the menu on a long press.
+    private func gamePreview(_ game: Game) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(game.system.gradient)
+                .frame(width: 52, height: 52)
+                .overlay(
+                    Text(game.system.shortName)
+                        .font(.system(size: 13, weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                )
+            VStack(alignment: .leading, spacing: 6) {
+                Text(game.title)
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(game.system.title)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Text(game.fileName)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if FileManager.default.fileExists(atPath: game.saveURL.path) {
+                    Label("Có file save", systemImage: "externaldrive.fill")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(width: 340)
+        .background(Color(white: 0.12))
+        .preferredColorScheme(.dark)
+    }
+
+    private func gameRowBody(_ game: Game, showSystem: Bool) -> some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 7)
                 .fill(game.system.gradient)
@@ -341,11 +392,14 @@ struct LibraryView: View {
         .padding(.vertical, 8)
         .contentShape(Rectangle())
         .onTapGesture { play(game) }
-        .contextMenu { gameActions(game) }
     }
 
     @ViewBuilder
     private func gameActions(_ game: Game) -> some View {
+        // Full file name first (the list cuts long names).
+        Section {
+            Text(game.fileName)
+        }
         Button {
             play(game)
         } label: {
