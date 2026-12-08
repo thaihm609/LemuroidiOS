@@ -36,6 +36,13 @@ final class LibraryStore: ObservableObject {
         var result: [Game] = []
         var seen = Set<String>()
         for source in sources {
+            if source.external {
+                // Ask the provider for the folder first so cloud folders list their files.
+                var error: NSError?
+                NSFileCoordinator(filePresenter: nil).coordinate(
+                    readingItemAt: source.url, options: [.withoutChanges], error: &error
+                ) { _ in }
+            }
             guard let enumerator = FileManager.default.enumerator(
                 at: source.url,
                 includingPropertiesForKeys: nil,

@@ -64,6 +64,8 @@ void lr_reset(void);
 /// Cheats (Game Genie, Action Replay, GameShark… as the core understands them).
 bool lr_cheats_supported(void);
 void lr_cheat_reset(void);
+/// Speed while fast-forwarding, in percent of normal speed (150 = 1.5×).
+void lr_set_fast_forward_speed(int percent);
 void lr_cheat_set(unsigned index, bool enabled, const char *code);
 
 #endif

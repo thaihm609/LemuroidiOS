@@ -668,6 +668,7 @@ static bool thread_started = false;
 static _Atomic bool running = false;
 static _Atomic bool paused = false;
 static _Atomic bool fast_forward = false;
+static _Atomic int fast_forward_percent = 200;  // speed while fast-forwarding, in % of normal
 
 static uint64_t now_ns(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
@@ -696,12 +697,11 @@ static void *emu_loop(void *arg) {
         core.run();
         pthread_mutex_unlock(&core_mutex);
 
-        if (atomic_load(&fast_forward)) {
-            next = now_ns();
-            continue;
-        }
-
-        next += frame_ns;
+        // Fast-forward runs at a fixed multiple of normal speed (not flat out: an unthrottled loop
+        // starved the UI and audio threads and could freeze heavy games).
+        bool fast = atomic_load(&fast_forward);
+        int percent = atomic_load(&fast_forward_percent);
+        next += fast ? frame_ns * 100 / (uint64_t)(percent > 100 ? percent : 100) : frame_ns;
         uint64_t t = now_ns();
         if (next > t) {
             sleep_ns(next - t);
@@ -710,7 +710,7 @@ static void *emu_loop(void *arg) {
         }
 
         // Let audio drive the pace when the device consumes slower than we produce.
-        while (audio_ok && ring_fill() > high_water && atomic_load(&running) && !atomic_load(&paused)) {
+        while (!fast && audio_ok && ring_fill() > high_water && atomic_load(&running) && !atomic_load(&paused)) {
             sleep_ns(1000000ULL);
             next = now_ns();
         }
@@ -747,6 +747,12 @@ bool lr_start(void) {
 void lr_set_paused(bool value) { atomic_store(&paused, value); }
 
 void lr_set_fast_forward(bool value) { atomic_store(&fast_forward, value); }
+
+void lr_set_fast_forward_speed(int percent) {
+    if (percent < 110) percent = 110;
+    if (percent > 800) percent = 800;
+    atomic_store(&fast_forward_percent, percent);
+}
 
 static uint8_t *sram_last = NULL;
 static size_t sram_last_size = 0;

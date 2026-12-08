@@ -192,7 +192,7 @@ struct CheatsView: View {
                 }
             }
             .sheet(isPresented: $importing) {
-                DocumentPicker(types: [.data, .plainText, .text]) { urls in
+                DocumentPicker(types: [.data, .plainText, .text], asCopy: true) { urls in
                     importing = false
                     if let url = urls.first { importFile(url) }
                 }

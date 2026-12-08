@@ -30,6 +30,7 @@ struct SettingsView: View {
     @ObservedObject private var sync = SyncManager.shared
     @AppStorage("smoothVideo") private var smoothVideo = false
     @AppStorage("autoSaveState") private var autoSaveState = true
+    @AppStorage(FastForward.speedKey) private var fastForwardSpeed = FastForward.defaultSpeed
     @State private var login: ProviderBox?
     @State private var pending: PendingDirection?
     @State private var backupSheet: BackupSheet?
@@ -89,6 +90,17 @@ struct SettingsView: View {
                     Toggle("Tự lưu và chơi tiếp", isOn: $autoSaveState)
                 }
 
+                Section(
+                    header: Text("Tăng tốc"),
+                    footer: Text("Tốc độ khi bật tăng tốc. Game nặng (DS, arcade) nên để 1,5× hoặc 2× để không bị khựng hình.")
+                ) {
+                    Picker("Tốc độ", selection: $fastForwardSpeed) {
+                        ForEach(FastForward.speeds, id: \.self) { speed in
+                            Text(FastForward.name(speed)).tag(speed)
+                        }
+                    }
+                }
+
                 Section(header: Text("Điều khiển")) {
                     NavigationLink("Map phím tay cầm / bàn phím") {
                         ControlsSettingsView()
@@ -110,7 +122,7 @@ struct SettingsView: View {
                 case let .share(url):
                     ShareSheet(items: [url]).ignoresSafeArea()
                 case .restore:
-                    DocumentPicker(types: [.zip]) { urls in
+                    DocumentPicker(types: [.zip], asCopy: true) { urls in
                         guard let url = urls.first else { return }
                         do {
                             let count = try SaveTransfer.restoreBackup(url)

@@ -30,10 +30,15 @@ final class ControlLayoutStore: ObservableObject {
 
     @Published private var portrait: [String: Item]
     @Published private var landscape: [String: Item]
+    private let portraitKey: String
+    private let landscapeKey: String
 
-    init() {
-        portrait = Self.load("controlLayout.portrait")
-        landscape = Self.load("controlLayout.landscape")
+    /// Each system keeps its own layout: arcade, DS and Game Boy pads have different buttons.
+    init(system: GameSystem) {
+        portraitKey = "controlLayout.\(system.rawValue).portrait"
+        landscapeKey = "controlLayout.\(system.rawValue).landscape"
+        portrait = Self.load(portraitKey)
+        landscape = Self.load(landscapeKey)
     }
 
     func item(_ group: PadGroup, landscape isLandscape: Bool) -> Item {
@@ -54,8 +59,8 @@ final class ControlLayoutStore: ObservableObject {
     }
 
     func save() {
-        Self.store(portrait, "controlLayout.portrait")
-        Self.store(landscape, "controlLayout.landscape")
+        Self.store(portrait, portraitKey)
+        Self.store(landscape, landscapeKey)
     }
 
     private static func load(_ key: String) -> [String: Item] {
@@ -151,14 +156,14 @@ struct ShortcutKey: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 19, weight: .regular))
+                .font(.system(size: 16, weight: .regular))
             .foregroundColor(.white)
-            .frame(width: 46, height: 40)
+            .frame(width: 40, height: 34)
             .background(
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: 9)
                     .fill(active ? Color.white.opacity(0.28) : Color.black.opacity(0.001))
             )
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.9), lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.9), lineWidth: 1.8))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

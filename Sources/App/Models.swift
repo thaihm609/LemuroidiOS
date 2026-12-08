@@ -15,6 +15,9 @@ enum Paths {
     /// Game extracted from a .zip, rewritten each time a zipped game starts.
     static let unzipped = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("unzipped", isDirectory: true)
+    /// Copies of games from cloud folders, when the provider only hands out temporary files.
+    static let cloudCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("cloud", isDirectory: true)
 
     static func ensure() {
         for dir in [roms, saves, states, statePreviews, system] {
@@ -170,7 +173,10 @@ enum GameSystem: String, CaseIterable, Identifiable {
             return (.arcade, nil)
         }
 
-        guard let archive = try? ZipArchive(url: url) else { return nil }
+        // Zips in a cloud folder (OneDrive in the Files app) may not be downloaded yet.
+        guard let archive = (try? ZipArchive(url: url))
+            ?? (try? CloudFiles.download(url)).flatMap({ try? ZipArchive(url: $0) })
+        else { return nil }
         let files = archive.entries.map(\.name).filter { !$0.hasSuffix("/") }
         guard !files.isEmpty else { return nil }
         var binary: (GameSystem, String)?
@@ -197,6 +203,9 @@ struct Game: Identifiable, Hashable {
     var archiveEntry: String? = nil
     /// Lives in a linked folder outside the app (opened in place, never deleted by the app).
     var isExternal = false
+    /// Where the data actually is when it differs from url (a downloaded copy of a cloud file).
+    /// Names (saves, states) always come from url.
+    var playURL: URL? = nil
 
     var id: String { url.path }
     var title: String { url.deletingPathExtension().lastPathComponent }

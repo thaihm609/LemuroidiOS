@@ -129,7 +129,7 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         case .importFiles:
-            DocumentPicker(types: [.item], multiple: true) { urls in
+            DocumentPicker(types: [.item], multiple: true, asCopy: true) { urls in
                 let summary = library.importFiles(urls)
                 var lines = ["Đã thêm \(summary.roms) game, \(summary.saves) file save."]
                 if !summary.skipped.isEmpty {
@@ -139,7 +139,7 @@ struct LibraryView: View {
             }
             .ignoresSafeArea()
         case let .importSave(game):
-            DocumentPicker(types: [.item]) { urls in
+            DocumentPicker(types: [.item], asCopy: true) { urls in
                 guard let url = urls.first else { return }
                 do {
                     try SaveTransfer.importSave(url, for: game)

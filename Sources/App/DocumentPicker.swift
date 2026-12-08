@@ -8,12 +8,15 @@ import UniformTypeIdentifiers
 struct DocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
     var multiple = false
+    /// Files are downloaded and copied for the app first: works with every cloud provider
+    /// (OneDrive, Google Drive…). Folders must be opened in place (false).
+    var asCopy = false
     let onPick: ([URL]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: asCopy)
         picker.allowsMultipleSelection = multiple
         picker.delegate = context.coordinator
         return picker

@@ -13,6 +13,22 @@ enum EmulatorError: LocalizedError {
     }
 }
 
+/// Fast-forward speed, in percent of normal speed (Settings).
+enum FastForward {
+    static let speedKey = "fastForwardSpeed"
+    static let defaultSpeed = 200
+    static let speeds = [150, 200, 300, 400]
+
+    static var speed: Int {
+        let value = UserDefaults.standard.integer(forKey: speedKey)
+        return speeds.contains(value) ? value : defaultSpeed
+    }
+
+    static func name(_ speed: Int) -> String {
+        speed % 100 == 0 ? "\(speed / 100)×" : String(format: "%.1f×", Double(speed) / 100).replacingOccurrences(of: ".", with: ",")
+    }
+}
+
 /// Owns the (single, global) C core. Only one game can run at a time.
 @MainActor
 final class EmulatorSession: ObservableObject {
@@ -112,12 +128,13 @@ final class EmulatorSession: ObservableObject {
     /// Plain ROMs load as they are; zipped ones are extracted to Caches first.
     /// Saves still use the zip's name (game.title), like Lemuroid on Android.
     private static func prepareROM(_ game: Game) throws -> URL {
-        guard let entry = game.archiveEntry else { return game.url }
+        let source = game.playURL ?? game.url
+        guard let entry = game.archiveEntry else { return source }
         let fm = FileManager.default
         try? fm.removeItem(at: Paths.unzipped)
         try fm.createDirectory(at: Paths.unzipped, withIntermediateDirectories: true)
         let destination = Paths.unzipped.appendingPathComponent((entry as NSString).lastPathComponent)
-        try ZipArchive(url: game.url).extract(entry, to: destination)
+        try ZipArchive(url: source).extract(entry, to: destination)
         return destination
     }
 
@@ -158,6 +175,7 @@ final class EmulatorSession: ObservableObject {
 
     func setFastForward(_ enabled: Bool) {
         guard isRunning else { return }
+        lr_set_fast_forward_speed(Int32(FastForward.speed))
         lr_set_fast_forward(enabled)
         isFastForward = enabled
     }

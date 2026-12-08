@@ -31,7 +31,13 @@ struct GameScreen: View {
     @AppStorage(Shortcuts.loadKey) private var shortcutLoad = true
     @AppStorage(Shortcuts.fastForwardKey) private var shortcutFastForward = true
     @AppStorage(Shortcuts.screensKey) private var shortcutScreens = true
-    @StateObject private var layout = ControlLayoutStore()
+    @StateObject private var layout: ControlLayoutStore
+    @State private var loadingMessage: String?
+
+    init(game: Game) {
+        self.game = game
+        _layout = StateObject(wrappedValue: ControlLayoutStore(system: game.system))
+    }
     @State private var editingControls = false
     @State private var selectedGroup: PadGroup?
 
@@ -74,12 +80,26 @@ struct GameScreen: View {
                             shortcutsBar(landscape: false)
                         }
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .frame(height: Self.menuRowHeight)
                         Spacer(minLength: 0)
                         if showTouchControls {
-                            portraitControls(available: geo.size.height - videoHeight - Self.menuRowHeight)
+                            portraitControls(
+                                width: geo.size.width,
+                                height: geo.size.height - videoHeight - Self.menuRowHeight
+                            )
                         }
                     }
+                }
+
+                if let loadingMessage {
+                    VStack(spacing: 12) {
+                        ProgressView().tint(.white)
+                        Text(loadingMessage)
+                            .font(.callout)
+                            .foregroundColor(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(24)
                 }
 
                 if let toast = session.toast {
@@ -345,26 +365,46 @@ struct GameScreen: View {
 
     // MARK: Portrait sizing
 
-    private static let menuRowHeight: CGFloat = 52
-    /// Height the portrait controls need at full size (shoulders + d-pad + start/select + margins).
-    private var controlsHeight: CGFloat { game.system.hasShoulders ? 272 : 218 }
+    private static let menuRowHeight: CGFloat = 44
 
-    /// The picture fills the screen width. Tall pictures (DS: both screens stacked) may use up to 72 %
-    /// of the height; the controls then shrink to fit what is left.
+    /// The picture fills the screen width. The DS (both screens stacked) may use up to about 70 % of
+    /// the height, at 95 % of the full-width size so the pad keeps a comfortable size.
     private func portraitVideoHeight(_ size: CGSize) -> CGFloat {
         let fullWidth = size.width / max(session.aspect, 0.3)
-        let limit = size.height * (game.system.hasTouchScreen ? 0.72 : 0.6)
-        return max(0, min(fullWidth, limit))
+        if game.system.hasTouchScreen {
+            return max(0, min(fullWidth, size.height * 0.72) * 0.95)
+        }
+        return max(0, min(fullWidth, size.height * 0.6))
     }
 
+    /// Size the portrait pad needs at 100 %, from the same numbers controls(landscape:) uses.
+    private var portraitControlsSize: CGSize {
+        let system = game.system
+        let face: CGFloat = 62
+        let dpad: CGFloat = 156
+        let faceSize: CGSize
+        switch system.faceButtons.count {
+        case 4: faceSize = CGSize(width: face * 2.9, height: face * 3.2)
+        case 3: faceSize = CGSize(width: face * 3.5, height: face * 1.7)  // raised to the right
+        default: faceSize = CGSize(width: face * 2.25, height: face)
+        }
+        let shoulders: CGFloat = system.hasShoulders ? 40 + 14 : 0
+        let height = shoulders + max(dpad, faceSize.height) + 14 + 30 + 24
+        let width = 20 + dpad + 16 + faceSize.width + 20
+        return CGSize(width: width, height: height)
+    }
+
+    /// The pad, shrunk when it does not fit, centred in the space under the picture (higher on the
+    /// screen than pinned to the bottom, easier to reach).
     @ViewBuilder
-    private func portraitControls(available: CGFloat) -> some View {
-        let scale = min(1, max(0.55, available / controlsHeight))
+    private func portraitControls(width: CGFloat, height: CGFloat) -> some View {
+        let natural = portraitControlsSize
+        let available = max(0, height)
+        let scale = max(0.5, min(1, available / natural.height, width / natural.width))
         controls(landscape: false)
-            .frame(height: controlsHeight - 12)
-            .padding(.bottom, 12)
-            .scaleEffect(scale, anchor: .bottom)
-            .frame(height: max(0, min(available, controlsHeight)), alignment: .bottom)
+            .frame(width: width / scale, height: natural.height)
+            .scaleEffect(scale)
+            .frame(width: width, height: available)
     }
 
     /// On-screen shortcuts chosen in the layout editor; movable and resizable like the other controls.
@@ -483,6 +523,30 @@ struct GameScreen: View {
     private func startIfNeeded() {
         guard !started else { return }
         started = true
+        guard game.isExternal else {
+            launch(game)
+            return
+        }
+        // Games in a linked folder may live in OneDrive / iCloud: download them first, off the main thread.
+        loadingMessage = "Đang tải game…"
+        let original = game
+        Task {
+            let result: Result<URL, Error> = await Task.detached(priority: .userInitiated) {
+                Result { try CloudFiles.download(original.url) }
+            }.value
+            loadingMessage = nil
+            switch result {
+            case let .success(url):
+                var local = original
+                local.playURL = url
+                launch(local)
+            case let .failure(error):
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func launch(_ game: Game) {
         do {
             try session.start(game)
         } catch {
