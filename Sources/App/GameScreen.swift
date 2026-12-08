@@ -36,20 +36,11 @@ struct GameScreen: View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
             ZStack {
-                if landscape {
-                    Color.black.ignoresSafeArea()
-                } else {
-                    // Portrait: soft tinted backdrop behind the controls
-                    LinearGradient(
-                        colors: [Color.black, game.system.colors[1].opacity(0.45), Color.black],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .ignoresSafeArea()
-                }
+                // Pure black in both orientations: OLED pixels stay off.
+                Color.black.ignoresSafeArea()
 
                 if landscape {
-                    EmulatorView(aspect: session.aspect, smooth: smoothVideo)
+                    EmulatorView(aspect: session.aspect, smooth: smoothVideo, touchScreen: game.system.hasTouchScreen)
                         .ignoresSafeArea()
                     if showTouchControls {
                         controls(landscape: true)
@@ -59,7 +50,7 @@ struct GameScreen: View {
                     landscapeMenu
                 } else {
                     VStack(spacing: 0) {
-                        EmulatorView(aspect: session.aspect, smooth: smoothVideo)
+                        EmulatorView(aspect: session.aspect, smooth: smoothVideo, touchScreen: game.system.hasTouchScreen)
                             .frame(height: min(geo.size.width / max(session.aspect, 0.5), geo.size.height * 0.55))
                         // Portrait: menu sits in its own row under the picture, never on top of it.
                         HStack {

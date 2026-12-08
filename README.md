@@ -12,8 +12,13 @@ nên file save `.srm` dùng chung được giữa hai bên.
 | SNES | .sfc .smc | snes9x |
 | Game Boy / Game Boy Color | .gb .gbc | gambatte |
 | Game Boy Advance | .gba | mgba |
+| Nintendo DS | .nds | melonds (hoặc desmume nếu buildbot không có melonds) |
 | Sega Genesis / Mega Drive | .md .gen .smd .bin | genesis_plus_gx |
 | Sega Master System / Game Gear | .sms .gg | genesis_plus_gx |
+
+Game nén `.zip` của mọi hệ máy đều chạy được. Nintendo DS: chạm vào màn hình dưới để điều khiển cảm ứng.
+iOS không cho app dùng JIT nên DS chạy bằng trình thông dịch, máy đời cũ có thể chậm. Nếu core báo thiếu BIOS,
+chép `bios7.bin`, `bios9.bin`, `firmware.bin` vào thư mục `system` của app.
 
 ## Build (không cần máy Mac)
 

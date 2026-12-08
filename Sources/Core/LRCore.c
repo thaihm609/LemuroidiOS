@@ -414,10 +414,28 @@ static _Atomic uint16_t buttons = 0;
 
 void lr_set_buttons(uint16_t mask) { atomic_store(&buttons, mask); }
 
+// Touch screen (Nintendo DS): libretro pointer coordinates, -0x7fff..0x7fff over the whole frame.
+static _Atomic int16_t pointer_x = 0;
+static _Atomic int16_t pointer_y = 0;
+static _Atomic bool pointer_pressed = false;
+
+void lr_set_pointer(int16_t x, int16_t y, bool pressed) {
+    atomic_store(&pointer_x, x);
+    atomic_store(&pointer_y, y);
+    atomic_store(&pointer_pressed, pressed);
+}
+
 static void input_poll_cb(void) {}
 
 static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned id) {
-    (void)index;
+    if (port == 0 && index == 0 && (device & 0xff) == RETRO_DEVICE_POINTER) {
+        switch (id) {
+            case RETRO_DEVICE_ID_POINTER_X: return atomic_load(&pointer_x);
+            case RETRO_DEVICE_ID_POINTER_Y: return atomic_load(&pointer_y);
+            case RETRO_DEVICE_ID_POINTER_PRESSED: return atomic_load(&pointer_pressed) ? 1 : 0;
+            default: return 0;
+        }
+    }
     if (port != 0 || (device & 0xff) != RETRO_DEVICE_JOYPAD) return 0;
     uint16_t mask = atomic_load(&buttons);
     if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)mask;
@@ -705,7 +723,13 @@ bool lr_start(void) {
     atomic_store(&paused, false);
     atomic_store(&fast_forward, false);
     atomic_store(&running, true);
-    if (pthread_create(&emu_thread, NULL, emu_loop, NULL) != 0) {
+    // Secondary threads get 512 KB of stack on iOS; heavier cores (melonDS, DeSmuME) need more.
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 16 * 1024 * 1024);
+    int created = pthread_create(&emu_thread, &attr, emu_loop, NULL);
+    pthread_attr_destroy(&attr);
+    if (created != 0) {
         atomic_store(&running, false);
         audio_stop();
         set_error("Cannot start emulation thread");
@@ -746,6 +770,7 @@ void lr_stop(void) {
     sram_last_size = 0;
     options_clear();
     atomic_store(&buttons, 0);
+    lr_set_pointer(0, 0, false);
 
     pthread_mutex_lock(&frame_mutex);
     frame_seq = 0;

@@ -33,6 +33,9 @@ void lr_stop(void);
 /// RetroPad bitmask for player 1 (bit n = RETRO_DEVICE_ID_JOYPAD n).
 void lr_set_buttons(uint16_t mask);
 
+/// Touch screen position in libretro pointer units (-0x7fff..0x7fff across the frame).
+void lr_set_pointer(int16_t x, int16_t y, bool pressed);
+
 /// Copies the latest frame (XRGB8888, 0x00RRGGBB) when `capacity` (in pixels) is large enough.
 /// Always reports the frame size. Returns the frame sequence number (0 = no frame yet).
 uint64_t lr_copy_frame(uint32_t *dst, size_t capacity, unsigned *width, unsigned *height);

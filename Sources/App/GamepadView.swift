@@ -3,48 +3,33 @@ import UIKit
 
 @MainActor private let haptic = UIImpactFeedbackGenerator(style: .light)
 
+/// Outline style on black (like the reference layout): white strokes, no fill, so OLED pixels stay off.
+/// A pressed control fills lightly.
+private enum PadStyle {
+    static let stroke = Color.white.opacity(0.9)
+    static let lineWidth: CGFloat = 2.5
+    static let pressedFill = Color.white.opacity(0.28)
+}
+
 /// A round or pill-shaped button that stays pressed while a finger is on it.
 struct PadKey: View {
     let label: String
     let button: RetroButton
     var width: CGFloat = 64
     var height: CGFloat = 64
-    /// Colour of the button face; nil = frosted white.
-    var tint: Color? = nil
     @Binding var mask: UInt16
     @State private var pressed = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: min(width, height) / 2)
-        let base = tint ?? Color.white
-        let fill = LinearGradient(
-            colors: tint == nil
-                ? [Color.white.opacity(pressed ? 0.50 : 0.26), Color.white.opacity(pressed ? 0.30 : 0.10)]
-                : [base.opacity(pressed ? 1.0 : 0.85), base.opacity(pressed ? 0.75 : 0.50)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
         shape
-            .fill(fill)
-            .overlay(
-                shape.stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.7), Color.white.opacity(0.15)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.2
-                )
-            )
+            .fill(pressed ? PadStyle.pressedFill : Color.black.opacity(0.001))
+            .overlay(shape.stroke(PadStyle.stroke, lineWidth: PadStyle.lineWidth))
             .overlay(
                 Text(label)
-                    .font(.system(size: min(width, height) * 0.36, weight: .heavy, design: .rounded))
+                    .font(.system(size: min(width, height) * (label.count > 1 ? 0.42 : 0.5), weight: .regular))
                     .foregroundColor(.white)
-                    .shadow(color: .black.opacity(0.35), radius: 1, y: 1)
             )
-            .shadow(color: (tint ?? .black).opacity(pressed ? 0.2 : 0.45), radius: pressed ? 2 : 6, y: pressed ? 1 : 3)
-            .scaleEffect(pressed ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.08), value: pressed)
             .frame(width: width, height: height)
             .contentShape(shape)
             .gesture(
@@ -64,6 +49,41 @@ struct PadKey: View {
     }
 }
 
+/// Plus-shaped outline with rounded outer corners.
+private struct CrossShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let arm = rect.width * 0.34
+        let x0 = rect.minX, x3 = rect.maxX
+        let x1 = rect.midX - arm / 2, x2 = rect.midX + arm / 2
+        let y0 = rect.minY, y3 = rect.maxY
+        let y1 = rect.midY - arm / 2, y2 = rect.midY + arm / 2
+        let r = arm * 0.25
+        var p = Path()
+        p.move(to: CGPoint(x: x1, y: y0 + r))
+        p.addQuadCurve(to: CGPoint(x: x1 + r, y: y0), control: CGPoint(x: x1, y: y0))
+        p.addLine(to: CGPoint(x: x2 - r, y: y0))
+        p.addQuadCurve(to: CGPoint(x: x2, y: y0 + r), control: CGPoint(x: x2, y: y0))
+        p.addLine(to: CGPoint(x: x2, y: y1))
+        p.addLine(to: CGPoint(x: x3 - r, y: y1))
+        p.addQuadCurve(to: CGPoint(x: x3, y: y1 + r), control: CGPoint(x: x3, y: y1))
+        p.addLine(to: CGPoint(x: x3, y: y2 - r))
+        p.addQuadCurve(to: CGPoint(x: x3 - r, y: y2), control: CGPoint(x: x3, y: y2))
+        p.addLine(to: CGPoint(x: x2, y: y2))
+        p.addLine(to: CGPoint(x: x2, y: y3 - r))
+        p.addQuadCurve(to: CGPoint(x: x2 - r, y: y3), control: CGPoint(x: x2, y: y3))
+        p.addLine(to: CGPoint(x: x1 + r, y: y3))
+        p.addQuadCurve(to: CGPoint(x: x1, y: y3 - r), control: CGPoint(x: x1, y: y3))
+        p.addLine(to: CGPoint(x: x1, y: y2))
+        p.addLine(to: CGPoint(x: x0 + r, y: y2))
+        p.addQuadCurve(to: CGPoint(x: x0, y: y2 - r), control: CGPoint(x: x0, y: y2))
+        p.addLine(to: CGPoint(x: x0, y: y1 + r))
+        p.addQuadCurve(to: CGPoint(x: x0 + r, y: y1), control: CGPoint(x: x0, y: y1))
+        p.addLine(to: CGPoint(x: x1, y: y1))
+        p.closeSubpath()
+        return p
+    }
+}
+
 /// 8-way d-pad: one gesture over the whole pad so sliding between directions works.
 struct DPadView: View {
     @Binding var mask: UInt16
@@ -71,33 +91,15 @@ struct DPadView: View {
     @State private var active: UInt16 = 0
 
     var body: some View {
-        let arm = LinearGradient(
-            colors: [Color.white.opacity(0.26), Color.white.opacity(0.10)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
         ZStack {
-            Circle()
-                .fill(RadialGradient(
-                    colors: [Color.white.opacity(0.10), Color.white.opacity(0.02)],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: size / 2
-                ))
-                .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
-            RoundedRectangle(cornerRadius: 12)
-                .fill(arm)
-                .frame(width: size * 0.34, height: size * 0.92)
-            RoundedRectangle(cornerRadius: 12)
-                .fill(arm)
-                .frame(width: size * 0.92, height: size * 0.34)
-            Circle()
-                .fill(Color.black.opacity(0.18))
-                .frame(width: size * 0.16, height: size * 0.16)
-            arrow("arrowtriangle.up.fill", .up, x: 0, y: -1)
-            arrow("arrowtriangle.down.fill", .down, x: 0, y: 1)
-            arrow("arrowtriangle.left.fill", .left, x: -1, y: 0)
-            arrow("arrowtriangle.right.fill", .right, x: 1, y: 0)
+            CrossShape()
+                .fill(active != 0 ? PadStyle.pressedFill : Color.clear)
+            CrossShape()
+                .stroke(PadStyle.stroke, lineWidth: PadStyle.lineWidth)
+            arrow("chevron.up", .up, x: 0, y: -1)
+            arrow("chevron.down", .down, x: 0, y: 1)
+            arrow("chevron.left", .left, x: -1, y: 0)
+            arrow("chevron.right", .right, x: 1, y: 0)
         }
         .frame(width: size, height: size)
         .contentShape(Rectangle())
@@ -110,9 +112,9 @@ struct DPadView: View {
 
     private func arrow(_ symbol: String, _ button: RetroButton, x: CGFloat, y: CGFloat) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.13))
-            .foregroundColor(.white.opacity(active & button.mask != 0 ? 0.95 : 0.5))
-            .offset(x: x * size * 0.32, y: y * size * 0.32)
+            .font(.system(size: size * 0.13, weight: .light))
+            .foregroundColor(.white.opacity(active & button.mask != 0 ? 1 : 0.85))
+            .offset(x: x * size * 0.33, y: y * size * 0.33)
     }
 
     private func update(_ point: CGPoint) {
@@ -149,38 +151,22 @@ struct FaceButtonsView: View {
     var body: some View {
         let buttons = system.faceButtons
         if buttons.count == 4 {
-            // SNES order in faceButtons: Y (left), X (top), B (bottom), A (right)
+            // Order in faceButtons: Y (left), X (top), B (bottom), A (right)
             VStack(spacing: size * 0.1) {
-                PadKey(label: buttons[1].label, button: buttons[1].button, width: size, height: size, tint: tint(buttons[1].label), mask: $mask)
+                PadKey(label: buttons[1].label, button: buttons[1].button, width: size, height: size, mask: $mask)
                 HStack(spacing: size * 0.9) {
-                    PadKey(label: buttons[0].label, button: buttons[0].button, width: size, height: size, tint: tint(buttons[0].label), mask: $mask)
-                    PadKey(label: buttons[3].label, button: buttons[3].button, width: size, height: size, tint: tint(buttons[3].label), mask: $mask)
+                    PadKey(label: buttons[0].label, button: buttons[0].button, width: size, height: size, mask: $mask)
+                    PadKey(label: buttons[3].label, button: buttons[3].button, width: size, height: size, mask: $mask)
                 }
-                PadKey(label: buttons[2].label, button: buttons[2].button, width: size, height: size, tint: tint(buttons[2].label), mask: $mask)
+                PadKey(label: buttons[2].label, button: buttons[2].button, width: size, height: size, mask: $mask)
             }
         } else {
             HStack(alignment: .bottom, spacing: size * 0.25) {
                 ForEach(Array(buttons.enumerated()), id: \.offset) { index, item in
-                    PadKey(label: item.label, button: item.button, width: size, height: size, tint: tint(item.label), mask: $mask)
+                    PadKey(label: item.label, button: item.button, width: size, height: size, mask: $mask)
                         .offset(y: -CGFloat(index) * size * 0.35)
                 }
             }
-        }
-    }
-
-    private func tint(_ label: String) -> Color {
-        switch system {
-        case .snes:
-            switch label {
-            case "A": return Color(red: 0.90, green: 0.22, blue: 0.27)
-            case "B": return Color(red: 0.96, green: 0.74, blue: 0.16)
-            case "X": return Color(red: 0.22, green: 0.45, blue: 0.92)
-            default: return Color(red: 0.20, green: 0.68, blue: 0.38)
-            }
-        case .genesis, .masterSystem, .gameGear:
-            return Color(red: 0.32, green: 0.34, blue: 0.42)
-        default:
-            return Color(red: 0.72, green: 0.13, blue: 0.30)
         }
     }
 }

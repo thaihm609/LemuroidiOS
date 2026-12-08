@@ -3,8 +3,8 @@ import UIKit
 
 /// Save state files in the same format as Lemuroid Android:
 /// - the state itself: gzip-compressed on Android, raw here (Android reads both);
-/// - "<state>.metadata": JSON {diskIndex, version}; "{}" means disk 0, version 0,
-///   which is what Android expects for every core this app ships;
+/// - "<state>.metadata": JSON {diskIndex, version}; Android refuses a state whose version differs
+///   from its core's (melonDS: 2, the others: 0, written as "{}");
 /// - a JPEG screenshot per slot in state-previews.
 enum SaveStates {
     /// The uncompressed state, or nil when the file is missing, empty or not readable.
@@ -25,9 +25,10 @@ enum SaveStates {
         )
     }
 
-    static func writeMetadata(for stateURL: URL) {
+    static func writeMetadata(for stateURL: URL, version: Int) {
         let url = URL(fileURLWithPath: stateURL.path + ".metadata")
-        try? Data("{}".utf8).write(to: url, options: .atomic)
+        let json = version == 0 ? "{}" : "{\"version\":\(version)}"
+        try? Data(json.utf8).write(to: url, options: .atomic)
     }
 
     static func writePreview(_ png: Data, to url: URL) {
@@ -48,7 +49,7 @@ enum SaveStates {
             guard !fm.fileExists(atPath: newState.path) else { continue }
             prepareFolder(for: newState)
             guard (try? fm.moveItem(at: oldState, to: newState)) != nil else { continue }
-            writeMetadata(for: newState)
+            writeMetadata(for: newState, version: game.system.statesVersion)
             if let png = try? Data(contentsOf: oldPreview) {
                 writePreview(png, to: game.statePreviewURL(slot: slot))
                 try? fm.removeItem(at: oldPreview)

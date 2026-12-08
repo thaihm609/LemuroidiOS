@@ -24,7 +24,7 @@ enum Paths {
 }
 
 enum GameSystem: String, CaseIterable, Identifiable {
-    case nes, snes, gb, gbc, gba, genesis, masterSystem, gameGear
+    case nes, snes, gb, gbc, gba, nds, genesis, masterSystem, gameGear
 
     var id: String { rawValue }
 
@@ -35,6 +35,7 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .gb: return "Game Boy"
         case .gbc: return "Game Boy Color"
         case .gba: return "Game Boy Advance"
+        case .nds: return "Nintendo DS"
         case .genesis: return "Sega Genesis / Mega Drive"
         case .masterSystem: return "Sega Master System"
         case .gameGear: return "Sega Game Gear"
@@ -42,8 +43,10 @@ enum GameSystem: String, CaseIterable, Identifiable {
     }
 
     /// Same cores Lemuroid uses on Android, so battery saves are interchangeable.
+    /// Nintendo DS: melonDS like Android, or DeSmuME when the build could only bundle that one.
     var coreName: String {
         switch self {
+        case .nds: return Self.bundledCore(["melonds_libretro", "desmume_libretro"])
         case .nes: return "fceumm_libretro"
         case .snes: return "snes9x_libretro"
         case .gb, .gbc: return "gambatte_libretro"
@@ -64,6 +67,7 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .gb: return ["gb"]
         case .gbc: return ["gbc"]
         case .gba: return ["gba"]
+        case .nds: return ["nds"]
         case .genesis: return ["md", "gen", "smd", "bin"]
         case .masterSystem: return ["sms"]
         case .gameGear: return ["gg"]
@@ -73,14 +77,40 @@ enum GameSystem: String, CaseIterable, Identifiable {
     /// Face buttons shown on screen, left to right / in a diamond for 4 buttons.
     var faceButtons: [(label: String, button: RetroButton)] {
         switch self {
-        case .snes: return [("Y", .y), ("X", .x), ("B", .b), ("A", .a)]
+        case .snes, .nds: return [("Y", .y), ("X", .x), ("B", .b), ("A", .a)]
         case .genesis: return [("A", .y), ("B", .b), ("C", .a)]
         case .masterSystem, .gameGear: return [("1", .b), ("2", .a)]
         default: return [("B", .b), ("A", .a)]
         }
     }
 
-    var hasShoulders: Bool { self == .snes || self == .gba }
+    var hasShoulders: Bool { self == .snes || self == .gba || self == .nds }
+
+    /// The lower screen takes touches (sent to the core as a libretro pointer).
+    var hasTouchScreen: Bool { self == .nds }
+
+    /// Lemuroid Android's SystemCoreConfig.statesVersion: its states carry it and it refuses others.
+    var statesVersion: Int { stateFolder == "melonds" ? 2 : 0 }
+
+    /// Applied when the user has not changed the option (same idea as Lemuroid Android's defaults).
+    var defaultCoreOptions: [String: String] {
+        switch coreName {
+        case "melonds_libretro":
+            return [
+                "melonds_touch_mode": "Touch",
+                "melonds_number_of_screen_layouts": "1",
+                "melonds_threaded_renderer": "enabled",
+                "melonds_jit_enable": "disabled",  // no JIT for apps on iOS
+            ]
+        case "desmume_libretro":
+            return [
+                "desmume_pointer_type": "touch",
+                "desmume_cpu_mode": "interpreter",  // no JIT for apps on iOS
+            ]
+        default:
+            return [:]
+        }
+    }
 
     var hasSelect: Bool {
         switch self {
@@ -89,10 +119,17 @@ enum GameSystem: String, CaseIterable, Identifiable {
         }
     }
 
-    var coreURL: URL? {
+    var coreURL: URL? { Self.coreURL(coreName) }
+
+    private static func coreURL(_ name: String) -> URL? {
         guard let frameworks = Bundle.main.privateFrameworksURL else { return nil }
-        let url = frameworks.appendingPathComponent("\(coreName).framework/\(coreName)")
+        let url = frameworks.appendingPathComponent("\(name).framework/\(name)")
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// First of `names` bundled in this build (the first one when none is).
+    private static func bundledCore(_ names: [String]) -> String {
+        names.first { coreURL($0) != nil } ?? names[0]
     }
 
     static func detect(_ url: URL) -> GameSystem? {

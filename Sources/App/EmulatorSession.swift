@@ -46,7 +46,11 @@ final class EmulatorSession: ObservableObject {
             throw EmulatorError.failed(Self.lastError)
         }
         lr_clear_option_overrides()
-        for (key, value) in CoreOptionsStore.values(core: game.system.coreName) {
+        let saved = CoreOptionsStore.values(core: game.system.coreName)
+        for (key, value) in game.system.defaultCoreOptions where saved[key] == nil {
+            lr_add_option_override(key, value)
+        }
+        for (key, value) in saved {
             lr_add_option_override(key, value)
         }
         guard lr_game_load(romURL.path, Paths.system.path, Paths.saves.path) else {
@@ -183,7 +187,7 @@ final class EmulatorSession: ObservableObject {
         let url = game.stateURL(slot: slot)
         SaveStates.prepareFolder(for: url)
         guard lr_save_state(url.path) else { return false }
-        SaveStates.writeMetadata(for: url)
+        SaveStates.writeMetadata(for: url, version: game.system.statesVersion)
         return true
     }
 

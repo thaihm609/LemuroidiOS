@@ -366,7 +366,7 @@ struct LibraryView: View {
             }
             Text("Chưa có game")
                 .font(.title.bold())
-            Text("Liên kết thư mục chứa game để mở tại chỗ, hoặc chép file game (.nes .sfc .smc .gb .gbc .gba .md .gen .sms .gg, cả file .zip) và file save (.srm) vào app.")
+            Text("Liên kết thư mục chứa game để mở tại chỗ, hoặc chép file game (.nes .sfc .smc .gb .gbc .gba .nds .md .gen .sms .gg, cả file .zip) và file save (.srm) vào app.")
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 32)
