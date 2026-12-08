@@ -181,10 +181,15 @@ struct ZipWriter {
 
     private static func dosTime(_ date: Date) -> (UInt16, UInt16) {
         let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let time = UInt16((c.hour ?? 0) << 11 | (c.minute ?? 0) << 5 | (c.second ?? 0) / 2)
-        let year = max((c.year ?? 1980) - 1980, 0)
-        let day = UInt16(year << 9 | (c.month ?? 1) << 5 | (c.day ?? 1))
-        return (time, day)
+        let hour: Int = c.hour ?? 0
+        let minute: Int = c.minute ?? 0
+        let second: Int = c.second ?? 0
+        let year: Int = min(max((c.year ?? 1980) - 1980, 0), 127)
+        let month: Int = c.month ?? 1
+        let day: Int = c.day ?? 1
+        let time: Int = (hour << 11) | (minute << 5) | (second / 2)
+        let date: Int = (year << 9) | (month << 5) | day
+        return (UInt16(time), UInt16(date))
     }
 }
 
