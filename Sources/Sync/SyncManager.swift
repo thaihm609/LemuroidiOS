@@ -22,6 +22,8 @@ final class SyncManager: ObservableObject {
     }
 
     private var lastAutoSync = Date.distantPast
+    /// A sync was asked for while one was running (e.g. after a game): run again when it ends.
+    private var syncAgain = false
 
     private init() {
         autoSync = UserDefaults.standard.object(forKey: "autoSync") as? Bool ?? true
@@ -38,7 +40,11 @@ final class SyncManager: ObservableObject {
 
     /// Automatic sync (newest copy wins). `force` skips the one-minute throttle (e.g. after a game).
     func autoSyncIfEnabled(force: Bool = false) {
-        guard autoSync, hasAccount, !isSyncing else { return }
+        guard autoSync, hasAccount else { return }
+        if isSyncing {
+            if force { syncAgain = true }
+            return
+        }
         guard force || Date().timeIntervalSince(lastAutoSync) > 60 else { return }
         lastAutoSync = Date()
         sync(.newest)
@@ -67,7 +73,7 @@ final class SyncManager: ObservableObject {
                             localFolder: folder.local,
                             remoteFolder: folder.remote,
                             direction: direction,
-                            include: folder.isState ? Self.isStateOfShippedCore : nil
+                            include: Self.filter(folder)
                         )
                         stats.add(result)
                     }
@@ -90,6 +96,14 @@ final class SyncManager: ObservableObject {
         ("state-previews", Paths.statePreviews, true),
     ]
 
+    /// Paths a sync looks at: states of the cores this app has, and nothing the game being played owns.
+    nonisolated private static func filter(_ folder: (remote: String, local: URL, isState: Bool)) -> (String) -> Bool {
+        { path in
+            if folder.isState && !isStateOfShippedCore(path) { return false }
+            return !PlayingGameFiles.shared.contains(folder.local.appendingPathComponent(path))
+        }
+    }
+
     /// "<core>/<file>" for a core this app has; Android may also keep states of other cores.
     nonisolated private static func isStateOfShippedCore(_ path: String) -> Bool {
         let parts = path.split(separator: "/")
@@ -109,5 +123,43 @@ final class SyncManager: ObservableObject {
         if backgroundTask != .invalid {
             UIApplication.shared.endBackgroundTask(backgroundTask)
         }
+        if syncAgain {
+            syncAgain = false
+            lastAutoSync = Date()
+            sync(.newest)
+        }
+    }
+}
+
+/// Save, save states and screenshots of the game being played. Syncs leave them alone until the game
+/// ends, so a game can start while a sync is still running.
+final class PlayingGameFiles: @unchecked Sendable {
+    static let shared = PlayingGameFiles()
+
+    private let lock = NSLock()
+    private var exact: Set<String> = []
+    private var prefixes: [String] = []
+
+    func set(_ game: Game?) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let game else {
+            exact = []
+            prefixes = []
+            return
+        }
+        exact = [game.saveURL.standardizedFileURL.path]
+        let core = game.system.stateFolder
+        prefixes = [
+            Paths.states.appendingPathComponent(core).appendingPathComponent(game.fileName).standardizedFileURL.path + ".",
+            Paths.statePreviews.appendingPathComponent(core).appendingPathComponent(game.fileName).standardizedFileURL.path + ".",
+        ]
+    }
+
+    func contains(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        lock.lock()
+        defer { lock.unlock() }
+        return exact.contains(path) || prefixes.contains { path.hasPrefix($0) }
     }
 }

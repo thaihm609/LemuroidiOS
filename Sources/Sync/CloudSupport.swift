@@ -273,6 +273,13 @@ enum LocalFiles {
         setModified(url, modified)
     }
 
+    /// Writes a file that came from the cloud, unless the game being played owns it: a sync that runs
+    /// during a game never replaces that game's save or states (the next sync settles them).
+    static func writeDownloaded(_ data: Data, to url: URL, modified: Date) throws {
+        guard !PlayingGameFiles.shared.contains(url) else { return }
+        try write(data, to: url, modified: modified)
+    }
+
     static func setModified(_ url: URL, _ date: Date) {
         try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }

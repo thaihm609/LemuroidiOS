@@ -249,7 +249,7 @@ final class GoogleDriveProvider: CloudProvider {
         }
         let (data, response) = try await send(URLRequest(url: url))
         try check(data, response, "download")
-        try LocalFiles.write(
+        try LocalFiles.writeDownloaded(
             data,
             to: destination,
             modified: Date(timeIntervalSince1970: TimeInterval(item.modifiedMillis) / 1000)

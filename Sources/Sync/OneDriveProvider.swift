@@ -250,7 +250,7 @@ final class OneDriveProvider: CloudProvider {
 
     private func download(_ item: RemoteItem, to destination: URL) async throws {
         if let link = item.downloadURL, let data = await fetch(link, expectedSize: item.size) {
-            try LocalFiles.write(
+            try LocalFiles.writeDownloaded(
                 data,
                 to: destination,
                 modified: Date(timeIntervalSince1970: TimeInterval(item.modifiedSeconds))
@@ -299,7 +299,7 @@ final class OneDriveProvider: CloudProvider {
         if item.size > 0 && Int64(content.count) != item.size {
             throw SyncError.message("OneDrive: file tải về không đủ dung lượng")
         }
-        try LocalFiles.write(
+        try LocalFiles.writeDownloaded(
             content,
             to: destination,
             modified: Date(timeIntervalSince1970: TimeInterval(item.modifiedSeconds))

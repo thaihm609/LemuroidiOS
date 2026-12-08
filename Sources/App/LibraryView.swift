@@ -166,8 +166,8 @@ struct LibraryView: View {
     }
 
     private func play(_ game: Game) {
-        // Wait for a running sync so it cannot replace the save mid-game.
-        guard !sync.isSyncing else { return }
+        // A running sync does not block the game: it leaves the played game's files alone
+        // (PlayingGameFiles) and runs again once the game ends.
         RecentGames.add(game)
         playing = game
     }

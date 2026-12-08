@@ -73,8 +73,11 @@ final class EmulatorSession: ObservableObject {
         guard lr_game_load(romURL.path, Paths.system.path, Paths.saves.path) else {
             let message = Self.lastError
             lr_stop()
+            PlayingGameFiles.shared.set(nil)
             throw EmulatorError.failed(message)
         }
+        // From here on a running sync leaves this game's files alone.
+        PlayingGameFiles.shared.set(game)
         _ = lr_load_sram(game.saveURL.path)
         SaveStates.migrateLegacy(game)
         let resume = restoreAutoSave(game)
@@ -90,6 +93,7 @@ final class EmulatorSession: ObservableObject {
         guard lr_start() else {
             let message = Self.lastError
             lr_stop()
+            PlayingGameFiles.shared.set(nil)
             throw EmulatorError.failed(message)
         }
 
@@ -161,6 +165,7 @@ final class EmulatorSession: ObservableObject {
             _ = writeState(game, slot: Game.autoSlot)
         }
         lr_stop()
+        PlayingGameFiles.shared.set(nil)
         isRunning = false
         isFastForward = false
         game = nil
