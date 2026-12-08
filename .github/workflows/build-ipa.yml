@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel  # Intel image: same Xcode, more free capacity than arm64; the app is still built for arm64
     steps:
       - uses: actions/checkout@v4
 
