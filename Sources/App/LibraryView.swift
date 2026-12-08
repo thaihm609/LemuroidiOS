@@ -11,6 +11,8 @@ struct LibraryView: View {
     @State private var systemFilter: GameSystem?
     @State private var showSettings = false
     @State private var playing: Game?
+    /// The game that was open last: synced on its own as soon as it is closed.
+    @State private var lastPlayed: Game?
     @State private var importMessage: String?
     @State private var query = ""
     @State private var recentPaths: [String] = RecentGames.paths()
@@ -74,7 +76,7 @@ struct LibraryView: View {
             sheetContent(item)
         }
         .alert(
-            "Nhập file",
+            "Thông báo",
             isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })
         ) {
             Button("OK", role: .cancel) {}
@@ -84,7 +86,8 @@ struct LibraryView: View {
         .fullScreenCover(item: $playing, onDismiss: {
             recentPaths = RecentGames.paths()
             library.refresh()
-            sync.autoSyncIfEnabled(force: true)  // upload the save just played
+            // Only the game just played is synced (quick); it opens again once that is done.
+            if let lastPlayed { sync.syncGame(lastPlayed) }
         }) { game in
             GameScreen(game: game)
         }
@@ -166,8 +169,13 @@ struct LibraryView: View {
     }
 
     private func play(_ game: Game) {
-        // A running sync does not block the game: it leaves the played game's files alone
-        // (PlayingGameFiles) and runs again once the game ends.
+        // Only the game whose save is still being synced waits; a full sync running in the background
+        // leaves the played game's files alone (PlayingGameFiles).
+        if sync.syncingGames.contains(game.id) {
+            importMessage = "Đang đồng bộ save của \(game.title). Chờ vài giây rồi mở lại."
+            return
+        }
+        lastPlayed = game
         RecentGames.add(game)
         playing = game
     }
@@ -373,6 +381,9 @@ struct LibraryView: View {
                     }
                     if game.isExternal {
                         Image(systemName: "folder")
+                    }
+                    if sync.syncingGames.contains(game.id) {
+                        Label("Đang đồng bộ", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
                 .font(.caption)

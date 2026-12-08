@@ -13,6 +13,8 @@ final class SyncManager: ObservableObject {
     var providers: [CloudProvider] { [googleDrive, oneDrive] }
 
     @Published private(set) var isSyncing = false
+    /// Games whose own files are being synced right after they were played (Game.id).
+    @Published private(set) var syncingGames: Set<String> = []
     @Published private(set) var status = ""
     @Published private(set) var lastSync: Date?
     /// Bumped after sign-in / sign-out so views re-read the provider state.
@@ -87,6 +89,58 @@ final class SyncManager: ObservableObject {
                 }
             }
             self.finish(lines, backgroundTask)
+        }
+    }
+
+    /// Syncs only the files of one game (its save, states and screenshots), right after it was played.
+    /// Quick: only that game's files and its core's state folder are looked at. The game cannot be
+    /// started again until this ends; other games can.
+    func syncGame(_ game: Game) {
+        guard autoSync, hasAccount, !syncingGames.contains(game.id) else { return }
+        syncingGames.insert(game.id)
+
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "game-sync") {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+
+        let save = game.saveURL.lastPathComponent
+        let statePrefix = "\(game.system.stateFolder)/\(game.fileName)."
+        let stateFolder = "\(game.system.stateFolder)/_"
+        let active = providers.filter { $0.isAvailable && $0.isSignedIn }
+        Task {
+            Paths.ensure()
+            var failed: String?
+            for provider in active {
+                for folder in Self.folders where provider.syncsStates || !folder.isState {
+                    let include: (String) -> Bool = folder.isState
+                        ? { $0 == stateFolder || $0.hasPrefix(statePrefix) }
+                        : { $0 == save }
+                    do {
+                        let stats = try await provider.sync(
+                            localFolder: folder.local,
+                            remoteFolder: folder.remote,
+                            direction: .newest,
+                            include: include
+                        )
+                        if stats.failed > 0, failed == nil { failed = stats.firstError }
+                    } catch {
+                        if failed == nil { failed = error.localizedDescription }
+                    }
+                }
+            }
+            self.syncingGames.remove(game.id)
+            if let failed {
+                self.status = "\(game.title): lỗi đồng bộ (\(failed))"
+            } else {
+                let now = Date()
+                self.lastSync = now
+                UserDefaults.standard.set(now, forKey: "lastSync")
+            }
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+            }
         }
     }
 
