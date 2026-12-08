@@ -7,7 +7,7 @@ struct LibraryView: View {
     @ObservedObject private var sync = SyncManager.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var showImporter = false
-    @State private var pickFolder = false
+    @State private var showFolderPicker = false
     @State private var showSettings = false
     @State private var playing: Game?
     @State private var importMessage: String?
@@ -71,18 +71,18 @@ struct LibraryView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
+        .sheet(isPresented: $showFolderPicker) {
+            FolderPicker { url in
+                if let error = library.addFolder(url) { importMessage = error }
+            }
+            .ignoresSafeArea()
+        }
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: pickFolder ? [.folder] : [.item],
-            allowsMultipleSelection: !pickFolder
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
         ) { result in
             guard case let .success(urls) = result else { return }
-            if pickFolder {
-                for url in urls {
-                    if let error = library.addFolder(url) { importMessage = error }
-                }
-                return
-            }
             let summary = library.importFiles(urls)
             var lines = ["Đã thêm \(summary.roms) game, \(summary.saves) file save."]
             if !summary.skipped.isEmpty {
@@ -134,8 +134,11 @@ struct LibraryView: View {
     }
 
     private func openPicker(folder: Bool) {
-        pickFolder = folder
-        showImporter = true
+        if folder {
+            showFolderPicker = true
+        } else {
+            showImporter = true
+        }
     }
 
     private func play(_ game: Game) {
