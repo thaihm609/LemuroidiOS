@@ -55,6 +55,13 @@ struct SyncStats {
     var downloaded = 0
     var failed = 0
     var firstError: String?
+
+    mutating func add(_ other: SyncStats) {
+        uploaded += other.uploaded
+        downloaded += other.downloaded
+        failed += other.failed
+        if firstError == nil { firstError = other.firstError }
+    }
 }
 
 struct DeviceCodeInfo {
@@ -82,7 +89,15 @@ protocol CloudProvider: AnyObject {
     func requestDeviceCode() async throws -> DeviceCodeInfo
     func poll(_ code: DeviceCodeInfo) async -> PollResult
     func signOut()
-    func sync(localFolder: URL, remoteFolder: String, direction: SyncDirection) async throws -> SyncStats
+    /// True when the provider keeps sub folders, which states/<core>/... needs.
+    var syncsStates: Bool { get }
+    /// Syncs localFolder with remoteFolder. `include` limits the relative paths taken into account.
+    func sync(
+        localFolder: URL,
+        remoteFolder: String,
+        direction: SyncDirection,
+        include: ((String) -> Bool)?
+    ) async throws -> SyncStats
 }
 
 // MARK: - HTTP

@@ -25,6 +25,9 @@ final class EmulatorSession: ObservableObject {
     @Published private(set) var menuRequest = 0
 
     private(set) var game: Game?
+    private var keepAutoSave = false
+
+    private enum Resume { case none, resumed, failed }
     private var touchMask: UInt16 = 0
     private var hardwareMask: UInt16 = 0
     private var saveTimer: Timer?
@@ -52,6 +55,10 @@ final class EmulatorSession: ObservableObject {
             throw EmulatorError.failed(message)
         }
         _ = lr_load_sram(game.saveURL.path)
+        SaveStates.migrateLegacy(game)
+        let resume = restoreAutoSave(game)
+        // An auto save that could not be loaded is kept as it is, not replaced when leaving the game.
+        keepAutoSave = resume == .failed
 
         var info = LRAVInfo()
         lr_get_av_info(&info)
@@ -66,6 +73,11 @@ final class EmulatorSession: ObservableObject {
         self.game = game
         isRunning = true
         UIApplication.shared.isIdleTimerDisabled = true
+        switch resume {
+        case .resumed: show("Tiếp tục từ lần chơi trước")
+        case .failed: show("Không tải được bản tự lưu (không tương thích với core này)")
+        case .none: break
+        }
 
         hardware.onChange = { [weak self] mask, connected in
             guard let self else { return }
@@ -108,6 +120,9 @@ final class EmulatorSession: ObservableObject {
         saveTimer = nil
         hardware.stop()
         flushSave()
+        if Self.autoSaveEnabled, !keepAutoSave, let game {
+            _ = writeState(game, slot: Game.autoSlot)
+        }
         lr_stop()
         isRunning = false
         isFastForward = false
@@ -139,9 +154,9 @@ final class EmulatorSession: ObservableObject {
 
     func saveState(slot: Int) {
         guard let game else { return }
-        if lr_save_state(game.stateURL(slot: slot).path) {
+        if writeState(game, slot: slot) {
             if let png = Self.currentFramePNG() {
-                try? png.write(to: game.statePreviewURL(slot: slot), options: .atomic)
+                SaveStates.writePreview(png, to: game.statePreviewURL(slot: slot))
             }
             show("Đã lưu vào ô \(slot)")
         } else {
@@ -151,7 +166,60 @@ final class EmulatorSession: ObservableObject {
 
     func loadState(slot: Int) {
         guard let game else { return }
-        show(lr_load_state(game.stateURL(slot: slot).path) ? "Đã tải ô \(slot)" : "Ô \(slot) chưa có bản lưu")
+        let name = slot == Game.autoSlot ? "bản tự lưu" : "ô \(slot)"
+        guard let data = SaveStates.read(game.stateURL(slot: slot)) else {
+            show("Chưa có \(name)")
+            return
+        }
+        show(Self.loadState(data) ? "Đã tải \(name)" : "Không tải được \(name): bản lưu không tương thích với core này")
+    }
+
+    /// Like Lemuroid Android: the game is saved to a state when leaving it and resumed from it next time.
+    static var autoSaveEnabled: Bool {
+        UserDefaults.standard.object(forKey: "autoSaveState") as? Bool ?? true
+    }
+
+    private func writeState(_ game: Game, slot: Int) -> Bool {
+        let url = game.stateURL(slot: slot)
+        SaveStates.prepareFolder(for: url)
+        guard lr_save_state(url.path) else { return false }
+        SaveStates.writeMetadata(for: url)
+        return true
+    }
+
+    private static func loadState(_ data: Data) -> Bool {
+        data.withUnsafeBytes { lr_load_state_data($0.baseAddress, $0.count) }
+    }
+
+    /// Loads the auto save before the game starts running. If loading it crashed the app (a state from
+    /// an incompatible core version), that file is skipped from then on until it changes, instead of
+    /// crashing every time the game opens.
+    private func restoreAutoSave(_ game: Game) -> Resume {
+        guard Self.autoSaveEnabled else { return .none }
+        let url = game.stateURL(slot: Game.autoSlot)
+        guard SaveStates.exists(url) else { return .none }
+
+        let defaults = UserDefaults.standard
+        let signature = Self.signature(url)
+        if let loading = defaults.string(forKey: "loadingAutoSave") {  // the last attempt never returned
+            defaults.set(loading, forKey: "badAutoSave")
+            defaults.removeObject(forKey: "loadingAutoSave")
+        }
+        if defaults.string(forKey: "badAutoSave") == signature { return .failed }
+
+        guard let data = SaveStates.read(url) else { return .failed }
+        defaults.set(signature, forKey: "loadingAutoSave")
+        defaults.synchronize()
+        let ok = Self.loadState(data)
+        defaults.removeObject(forKey: "loadingAutoSave")
+        return ok ? .resumed : .failed
+    }
+
+    private static func signature(_ url: URL) -> String {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(url.path)|\(size)|\(Int64(modified))"
     }
 
     /// Core options of the running core (empty when the core declares none).

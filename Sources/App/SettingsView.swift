@@ -16,6 +16,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var sync = SyncManager.shared
     @AppStorage("smoothVideo") private var smoothVideo = false
+    @AppStorage("autoSaveState") private var autoSaveState = true
     @State private var login: ProviderBox?
     @State private var pending: PendingDirection?
 
@@ -24,7 +25,7 @@ struct SettingsView: View {
             Form {
                 Section(
                     header: Text("Đồng bộ save"),
-                    footer: Text("Đồng bộ thư mục saves (file .srm) với cùng tài khoản Lemuroid trên Android. Tự đồng bộ chạy khi mở app và khi thoát game; bản sửa sau cùng sẽ được giữ.")
+                    footer: Text("Đồng bộ save trong game (saves, file .srm) và save state (states) với cùng tài khoản Lemuroid trên Android. Google Drive chỉ đồng bộ saves. Tự đồng bộ chạy khi mở app và khi thoát game; bản sửa sau cùng sẽ được giữ.")
                 ) {
                     providerRow(sync.googleDrive)
                     providerRow(sync.oneDrive)
@@ -45,6 +46,13 @@ struct SettingsView: View {
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
+                }
+
+                Section(
+                    header: Text("Lưu tự động"),
+                    footer: Text("Giống Lemuroid Android: khi thoát game, app lưu một save state và lần sau mở game sẽ chơi tiếp từ đó. Muốn chơi lại từ save trong game, dùng Khởi động lại trong menu.")
+                ) {
+                    Toggle("Tự lưu và chơi tiếp", isOn: $autoSaveState)
                 }
 
                 Section(header: Text("Điều khiển")) {

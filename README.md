@@ -33,13 +33,19 @@ Mỗi lần push lên GitHub, workflow **Build iOS IPA (SideStore)** sẽ:
   mở tại chỗ, không cần chép. Dùng được cả khi chạy trong LiveContainer.
 - **+ → Chép file game / save vào app**: chép file game hoặc file save (`.srm`, `.sav`) vào thư mục của app.
 - Đọc được game nén `.zip` (lấy file game đầu tiên trong zip). Save vẫn đặt theo tên file zip, giống Android.
-- Hoặc dùng app **Tệp**: *Trên iPhone → Lemuroid* có các thư mục `roms`, `saves`, `states`.
+- Hoặc dùng app **Tệp**: *Trên iPhone → Lemuroid* có các thư mục `roms`, `saves`, `states`, `state-previews`.
+  Chạy trong LiveContainer thì các thư mục này nằm trong dữ liệu của LiveContainer.
 - Save dùng tên giống Lemuroid Android: `saves/<tên file game>.srm`. Muốn chơi tiếp save từ Android:
   mở thư mục OneDrive `Apps/<tên app>/saves` trong app Tệp và chép file `.srm` vào `saves`.
 
 ## Đồng bộ save (OneDrive / Google Drive)
 
-Đồng bộ thư mục `saves` với **cùng tài khoản và cùng thư mục** mà Lemuroid Android dùng. Đăng nhập bằng mã
+Đồng bộ với **cùng tài khoản và cùng thư mục** mà Lemuroid Android dùng:
+- `saves/<tên file game bỏ đuôi>.srm`: save trong game (OneDrive và Google Drive).
+- `states/<core>/<tên file game>.slot1…4` và `.state` (tự lưu khi thoát game), kèm ảnh trong
+  `state-previews/<core>/`: save state, chỉ với OneDrive. State của Android được nén gzip, app iOS đọc được;
+  app iOS ghi state không nén, Android cũng đọc được. State chỉ dùng chung được khi core hai bên tương thích.
+ Đăng nhập bằng mã
 (giống trên Android TV): app hiện mã → mở trang đăng nhập → dán mã.
 
 Bản build cần mã ứng dụng, đặt ở repo iOS: **Settings → Secrets and variables → Actions → New repository secret**.

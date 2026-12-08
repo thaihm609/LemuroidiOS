@@ -6,14 +6,18 @@ enum Paths {
     static let roms = documents.appendingPathComponent("roms", isDirectory: true)
     /// Battery saves, named like Lemuroid/RetroArch: "<rom name without extension>.srm".
     static let saves = documents.appendingPathComponent("saves", isDirectory: true)
+    /// Save states, laid out like Lemuroid Android so they sync with it:
+    /// "states/<core>/<rom file name>.slotN" and "<rom file name>.state" (auto save on exit).
     static let states = documents.appendingPathComponent("states", isDirectory: true)
+    /// Slot screenshots: "state-previews/<core>/<rom file name>.slotN.jpg".
+    static let statePreviews = documents.appendingPathComponent("state-previews", isDirectory: true)
     static let system = documents.appendingPathComponent("system", isDirectory: true)
     /// Game extracted from a .zip, rewritten each time a zipped game starts.
     static let unzipped = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("unzipped", isDirectory: true)
 
     static func ensure() {
-        for dir in [roms, saves, states, system] {
+        for dir in [roms, saves, states, statePreviews, system] {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
     }
@@ -47,6 +51,11 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .genesis, .masterSystem, .gameGear: return "genesis_plus_gx_libretro"
         }
     }
+
+    /// Folder Lemuroid Android uses for this core under states/ and state-previews/.
+    var stateFolder: String { coreName.replacingOccurrences(of: "_libretro", with: "") }
+
+    static let stateFolders = Set(allCases.map(\.stateFolder))
 
     var extensions: [String] {
         switch self {
@@ -118,13 +127,32 @@ struct Game: Identifiable, Hashable {
     var title: String { url.deletingPathExtension().lastPathComponent }
     var saveURL: URL { Paths.saves.appendingPathComponent(title + ".srm") }
 
+    /// ROM file name with its extension (the zip's name for zipped games), as Lemuroid Android names states.
+    var fileName: String { url.lastPathComponent }
+
     static let stateSlots = 1...4
+    /// The state written when leaving a game and restored when it starts again.
+    static let autoSlot = 0
 
     func stateURL(slot: Int) -> URL {
-        Paths.states.appendingPathComponent("\(title).slot\(slot).state")
+        let name = slot == Self.autoSlot ? "\(fileName).state" : "\(fileName).slot\(slot)"
+        return Paths.states
+            .appendingPathComponent(system.stateFolder, isDirectory: true)
+            .appendingPathComponent(name)
     }
 
     func statePreviewURL(slot: Int) -> URL {
+        Paths.statePreviews
+            .appendingPathComponent(system.stateFolder, isDirectory: true)
+            .appendingPathComponent("\(fileName).slot\(slot).jpg")
+    }
+
+    /// Where versions before the Lemuroid layout kept slot states and screenshots.
+    func legacyStateURL(slot: Int) -> URL {
+        Paths.states.appendingPathComponent("\(title).slot\(slot).state")
+    }
+
+    func legacyStatePreviewURL(slot: Int) -> URL {
         Paths.states.appendingPathComponent("\(title).slot\(slot).png")
     }
 }

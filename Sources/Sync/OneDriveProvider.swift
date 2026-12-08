@@ -15,6 +15,7 @@ final class OneDriveProvider: CloudProvider {
     private var approot: String { "\(graph)/me/drive/special/approot" }
 
     var isAvailable: Bool { !clientID.isEmpty }
+    let syncsStates = true
     var isSignedIn: Bool { tokens.refreshToken != nil }
     var accountName: String? { tokens.accountName }
 
@@ -276,12 +277,17 @@ final class OneDriveProvider: CloudProvider {
 
     // MARK: Sync
 
-    func sync(localFolder: URL, remoteFolder: String, direction: SyncDirection) async throws -> SyncStats {
+    func sync(
+        localFolder: URL,
+        remoteFolder: String,
+        direction: SyncDirection,
+        include: ((String) -> Bool)?
+    ) async throws -> SyncStats {
         let remote = try await list(folder: remoteFolder)
         let local = LocalFiles.list(localFolder)
         var stats = SyncStats()
 
-        for path in Set(remote.keys).union(local.keys).sorted() {
+        for path in Set(remote.keys).union(local.keys).sorted() where include?(path) ?? true {
             do {
                 switch (remote[path], local[path]) {
                 case let (remoteItem?, nil):

@@ -263,13 +263,21 @@ final class GoogleDriveProvider: CloudProvider {
 
     // MARK: Sync
 
-    func sync(localFolder: URL, remoteFolder: String, direction: SyncDirection) async throws -> SyncStats {
+    /// Files sit flat in one Drive folder, so only "saves" is synced here.
+    let syncsStates = false
+
+    func sync(
+        localFolder: URL,
+        remoteFolder: String,
+        direction: SyncDirection,
+        include: ((String) -> Bool)?
+    ) async throws -> SyncStats {
         let folder = try await folderID(remoteFolder)
         let remote = try await list(folderID: folder)
         let local = LocalFiles.list(localFolder)
         var stats = SyncStats()
 
-        for path in Set(remote.keys).union(local.keys).sorted() {
+        for path in Set(remote.keys).union(local.keys).sorted() where include?(path) ?? true {
             do {
                 switch (remote[path], local[path]) {
                 case let (remoteItem?, nil):

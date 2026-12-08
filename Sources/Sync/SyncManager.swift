@@ -1,7 +1,8 @@
 import Foundation
 import UIKit
 
-/// Runs the battery save sync (folder "saves") with every connected cloud account.
+/// Syncs battery saves ("saves") and, where the provider keeps folders, save states
+/// ("states", "state-previews") with every connected cloud account, in Lemuroid Android's layout.
 @MainActor
 final class SyncManager: ObservableObject {
     static let shared = SyncManager()
@@ -60,11 +61,16 @@ final class SyncManager: ObservableObject {
             var lines: [String] = []
             for provider in active {
                 do {
-                    let stats = try await provider.sync(
-                        localFolder: Paths.saves,
-                        remoteFolder: "saves",
-                        direction: direction
-                    )
+                    var stats = SyncStats()
+                    for folder in Self.folders where provider.syncsStates || !folder.isState {
+                        let result = try await provider.sync(
+                            localFolder: folder.local,
+                            remoteFolder: folder.remote,
+                            direction: direction,
+                            include: folder.isState ? Self.isStateOfShippedCore : nil
+                        )
+                        stats.add(result)
+                    }
                     var line = "\(provider.name): ↑\(stats.uploaded) ↓\(stats.downloaded)"
                     if stats.failed > 0 {
                         line += ", lỗi \(stats.failed) (\(stats.firstError ?? ""))"
@@ -76,6 +82,18 @@ final class SyncManager: ObservableObject {
             }
             self.finish(lines, backgroundTask)
         }
+    }
+
+    nonisolated private static let folders: [(remote: String, local: URL, isState: Bool)] = [
+        ("saves", Paths.saves, false),
+        ("states", Paths.states, true),
+        ("state-previews", Paths.statePreviews, true),
+    ]
+
+    /// "<core>/<file>" for a core this app has; Android may also keep states of other cores.
+    nonisolated private static func isStateOfShippedCore(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        return parts.count == 2 && GameSystem.stateFolders.contains(String(parts[0]))
     }
 
     private func finish(_ lines: [String], _ backgroundTask: UIBackgroundTaskIdentifier) {

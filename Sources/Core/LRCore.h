@@ -54,6 +54,8 @@ bool lr_load_sram(const char *path);
 bool lr_save_sram(const char *path);
 bool lr_save_state(const char *path);
 bool lr_load_state(const char *path);
+/// Loads a state already read into memory (e.g. a gzip state from Lemuroid Android, uncompressed).
+bool lr_load_state_data(const void *data, size_t size);
 void lr_reset(void);
 
 #endif

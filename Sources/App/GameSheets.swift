@@ -14,8 +14,8 @@ struct StateSlotsView: View {
     var body: some View {
         NavigationView {
             List {
-                ForEach(Array(Game.stateSlots), id: \.self) { slot in
-                    let exists = FileManager.default.fileExists(atPath: game.stateURL(slot: slot).path)
+                ForEach(slots, id: \.self) { slot in
+                    let exists = SaveStates.exists(game.stateURL(slot: slot))
                     Button {
                         onPick(slot)
                         dismiss()
@@ -23,7 +23,9 @@ struct StateSlotsView: View {
                         HStack(spacing: 14) {
                             preview(slot)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Ô \(slot)").font(.headline).foregroundColor(.primary)
+                                Text(slot == Game.autoSlot ? "Tự lưu khi thoát game" : "Ô \(slot)")
+                                    .font(.headline)
+                                    .foregroundColor(.primary)
                                 Text(exists ? dateText(slot) : "Trống")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
@@ -42,6 +44,11 @@ struct StateSlotsView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// Loading also offers the auto save (written when leaving the game, here or on Android).
+    private var slots: [Int] {
+        mode == .load ? [Game.autoSlot] + Array(Game.stateSlots) : Array(Game.stateSlots)
     }
 
     @ViewBuilder

@@ -850,6 +850,19 @@ bool lr_load_state(const char *path) {
     return ok;
 }
 
+bool lr_load_state_data(const void *data, size_t size) {
+    if (!game_loaded) return false;
+    if (!data || size == 0) {
+        set_error("No saved state");
+        return false;
+    }
+    pthread_mutex_lock(&core_mutex);
+    bool ok = core.unserialize(data, size);
+    pthread_mutex_unlock(&core_mutex);
+    if (!ok) set_error("Cannot load state");
+    return ok;
+}
+
 void lr_reset(void) {
     if (!game_loaded) return;
     pthread_mutex_lock(&core_mutex);
