@@ -78,7 +78,12 @@ final class EmulatorSession: ObservableObject {
         }
         // From here on a running sync leaves this game's files alone.
         PlayingGameFiles.shared.set(game)
-        _ = lr_load_sram(game.saveURL.path)
+        // Like Lemuroid Android's MelonDsSavesMigrator: the old melonDS core kept DS saves as
+        // "<game>.sav"; melonDS DS uses the .srm. Start from the .sav when there is no .srm yet.
+        let legacySav = game.saveURL.deletingPathExtension().appendingPathExtension("sav")
+        let sramSource = game.system == .nds && !SaveStates.exists(game.saveURL) && SaveStates.exists(legacySav)
+            ? legacySav : game.saveURL
+        _ = lr_load_sram(sramSource.path)
         SaveStates.migrateLegacy(game)
         let resume = restoreAutoSave(game)
         // An auto save that could not be loaded is kept as it is, not replaced when leaving the game.
