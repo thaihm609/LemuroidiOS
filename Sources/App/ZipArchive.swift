@@ -29,6 +29,7 @@ struct ZipArchive {
 
     let entries: [Entry]
     private let data: Data
+    var fileSize: Int { data.count }
 
     init(url: URL) throws {
         data = try Data(contentsOf: url, options: .alwaysMapped)

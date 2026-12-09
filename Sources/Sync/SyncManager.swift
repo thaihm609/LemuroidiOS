@@ -69,6 +69,9 @@ final class SyncManager: ObservableObject {
         Task {
             Paths.ensure()
             var lines: [String] = []
+            // Old-name copies (zip name) left in the cloud by earlier versions: remove them first, or
+            // this sync would bring them back.
+            await SaveNameMigration.deletePendingFromCloud(active)
             for provider in active {
                 do {
                     var stats = SyncStats()
@@ -108,7 +111,7 @@ final class SyncManager: ObservableObject {
             backgroundTask = .invalid
         }
 
-        let save = game.saveURL.lastPathComponent
+        let save = game.saveRelativePath
         let statePrefix = "\(game.system.stateFolder)/\(game.fileName)."
         let stateFolder = "\(game.system.stateFolder)/_"
         let active = providers.filter { $0.isAvailable && $0.isSignedIn }
@@ -163,17 +166,17 @@ final class SyncManager: ObservableObject {
     /// nothing is deleted, otherwise the next sync would bring the files back.
     func deleteSaves(of game: Game, states: Bool) async throws {
         var targets: [(remote: String, local: URL, paths: [String])] = [
-            ("saves", Paths.saves, [game.saveURL.lastPathComponent]),
+            ("saves", Paths.saves, [game.saveRelativePath]),
         ]
         if states {
             let core = game.system.stateFolder
             var statePaths: [String] = []
             var previewPaths: [String] = []
             for slot in [Game.autoSlot] + Array(Game.stateSlots) {
-                let name = game.stateURL(slot: slot).lastPathComponent
+                let name = slot == Game.autoSlot ? "\(game.fileName).state" : "\(game.fileName).slot\(slot)"
                 statePaths += ["\(core)/\(name)", "\(core)/\(name).metadata"]
                 if slot != Game.autoSlot {
-                    previewPaths.append("\(core)/\(game.statePreviewURL(slot: slot).lastPathComponent)")
+                    previewPaths.append("\(core)/\(game.fileName).slot\(slot).jpg")
                 }
             }
             targets.append(("states", Paths.states, statePaths))
@@ -216,7 +219,7 @@ final class SyncManager: ObservableObject {
     /// "<core>/<file>" for a core this app has; Android may also keep states of other cores.
     nonisolated private static func isStateOfShippedCore(_ path: String) -> Bool {
         let parts = path.split(separator: "/")
-        return parts.count == 2 && GameSystem.stateFolders.contains(String(parts[0]))
+        return parts.count >= 2 && GameSystem.stateFolders.contains(String(parts[0]))
     }
 
     private func finish(_ lines: [String], _ backgroundTask: UIBackgroundTaskIdentifier) {

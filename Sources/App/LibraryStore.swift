@@ -29,6 +29,7 @@ final class LibraryStore: ObservableObject {
 
     private func finishScan(_ found: [Game], id: Int) {
         guard id == scanID else { return }
+        SaveNameMigration.run(found)
         games = found
     }
 
@@ -52,7 +53,13 @@ final class LibraryStore: ObservableObject {
                 guard seen.insert(url.standardizedFileURL.path).inserted,
                       let found = GameSystem.detectGame(url)
                 else { continue }
-                result.append(Game(url: url, system: found.system, archiveEntry: found.entry, isExternal: source.external))
+                result.append(Game(
+                    url: url,
+                    system: found.system,
+                    archiveEntry: found.entry,
+                    isExternal: source.external,
+                    namedByEntry: found.namedByEntry
+                ))
             }
         }
         return result.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }

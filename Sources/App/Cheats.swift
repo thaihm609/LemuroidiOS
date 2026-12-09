@@ -24,7 +24,7 @@ enum CheatStore {
     static let folder = Paths.documents.appendingPathComponent("cheats", isDirectory: true)
 
     private static func url(for game: Game) -> URL {
-        folder.appendingPathComponent(game.fileName + ".json")
+        folder.appendingPathComponent(game.url.lastPathComponent + ".json")
     }
 
     static func load(_ game: Game) -> [Cheat] {

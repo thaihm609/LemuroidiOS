@@ -369,7 +369,7 @@ struct LibraryView: View {
                 Text(game.system.title)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
-                Text(game.fileName)
+                Text(game.archiveEntry.map { "\(game.url.lastPathComponent)\n\($0)" } ?? game.url.lastPathComponent)
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -442,7 +442,7 @@ struct LibraryView: View {
     private func gameActions(_ game: Game) -> some View {
         // Full file name first (the list cuts long names).
         Section {
-            Text(game.fileName)
+            Text(game.archiveEntry.map { "\(game.url.lastPathComponent)\n\($0)" } ?? game.url.lastPathComponent)
         }
         Button {
             play(game)

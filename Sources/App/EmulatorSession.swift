@@ -130,7 +130,7 @@ final class EmulatorSession: ObservableObject {
     }
 
     /// Plain ROMs load as they are; zipped ones are extracted to Caches first.
-    /// Saves still use the zip's name (game.title), like Lemuroid on Android.
+    /// Saves use the name of the file inside the zip (game.fileName), like Lemuroid on Android.
     private static func prepareROM(_ game: Game) throws -> URL {
         let source = game.playURL ?? game.url
         guard let entry = game.archiveEntry else { return source }

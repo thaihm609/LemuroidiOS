@@ -162,15 +162,18 @@ enum GameSystem: String, CaseIterable, Identifiable {
     /// Like detect, but also looks inside .zip files. A zip with one console ROM plays that ROM;
     /// otherwise a zip of ROM chips (or one in an "arcade"/"mame"/"neogeo"… folder) is an arcade game,
     /// given to the arcade core as it is.
-    static func detectGame(_ url: URL) -> (system: GameSystem, entry: String?)? {
+    /// `namedByEntry`: Lemuroid Android names this game's saves after the file inside the zip. It does
+    /// so when that file takes more than 90 % of the zip (DocumentFileParser.SINGLE_ARCHIVE_THRESHOLD);
+    /// otherwise it uses the zip's own name.
+    static func detectGame(_ url: URL) -> (system: GameSystem, entry: String?, namedByEntry: Bool)? {
         guard url.pathExtension.lowercased() == "zip" else {
-            return detect(url).map { ($0, nil) }
+            return detect(url).map { ($0, nil, false) }
         }
         let setName = url.deletingPathExtension().lastPathComponent.lowercased()
         if arcadeBiosSets.contains(setName) { return nil }
         let folders = url.deletingLastPathComponent().pathComponents.map { $0.lowercased() }
         if folders.contains(where: { folder in arcadeFolderHints.contains { folder.contains($0) } }) {
-            return (.arcade, nil)
+            return (.arcade, nil, false)
         }
 
         // Zips in a cloud folder (OneDrive in the Files app) may not be downloaded yet.
@@ -178,6 +181,11 @@ enum GameSystem: String, CaseIterable, Identifiable {
             ?? (try? CloudFiles.download(url)).flatMap({ try? ZipArchive(url: $0) })
         else { return nil }
         let files = archive.entries.map(\.name).filter { !$0.hasSuffix("/") }
+        func found(_ system: GameSystem, _ name: String) -> (system: GameSystem, entry: String?, namedByEntry: Bool) {
+            let compressed = archive.entries.first { $0.name == name }?.compressedSize ?? 0
+            let dominant = archive.fileSize > 0 && Double(compressed) / Double(archive.fileSize) > 0.9
+            return (system, name, dominant)
+        }
         guard !files.isEmpty else { return nil }
         var binary: (GameSystem, String)?
         for name in files {
@@ -187,12 +195,12 @@ enum GameSystem: String, CaseIterable, Identifiable {
                 if binary == nil { binary = (system, name) }
                 continue
             }
-            return (system, name)
+            return found(system, name)
         }
-        if let binary, files.count <= 2 { return binary }
+        if let binary, files.count <= 2 { return found(binary.0, binary.1) }
         let extensions = files.map { URL(fileURLWithPath: $0).pathExtension.lowercased() }
         if extensions.contains(where: { notRomExtensions.contains($0) }) { return nil }
-        return (.arcade, nil)
+        return (.arcade, nil, false)
     }
 }
 
@@ -203,16 +211,26 @@ struct Game: Identifiable, Hashable {
     var archiveEntry: String? = nil
     /// Lives in a linked folder outside the app (opened in place, never deleted by the app).
     var isExternal = false
+    /// Saves are named after archiveEntry, like Lemuroid Android does for this zip (see detectGame).
+    var namedByEntry = false
     /// Where the data actually is when it differs from url (a downloaded copy of a cloud file).
     /// Names (saves, states) always come from url.
     var playURL: URL? = nil
 
     var id: String { url.path }
     var title: String { url.deletingPathExtension().lastPathComponent }
-    var saveURL: URL { Paths.saves.appendingPathComponent(title + ".srm") }
 
-    /// ROM file name with its extension (the zip's name for zipped games), as Lemuroid Android names states.
-    var fileName: String { url.lastPathComponent }
+    /// The ROM's name as Lemuroid Android stores it (Game.fileName there): for a zip holding one console
+    /// ROM, the name of the file inside the zip; otherwise (plain ROMs, arcade sets) the file's own name.
+    /// Saves and states are named after it, so both apps use the same files.
+    var fileName: String { namedByEntry ? (archiveEntry ?? url.lastPathComponent) : url.lastPathComponent }
+
+    /// "saves/<fileName without extension>.srm", relative to saves/.
+    var saveRelativePath: String { (fileName as NSString).deletingPathExtension + ".srm" }
+    var saveURL: URL { Paths.saves.appendingPathComponent(saveRelativePath) }
+
+    /// Names used by versions before 1.x for zipped games (the zip's name). Empty when they are the same.
+    var legacyZipFileName: String? { namedByEntry && archiveEntry != nil ? url.lastPathComponent : nil }
 
     static let stateSlots = 1...4
     /// The state written when leaving a game and restored when it starts again.
