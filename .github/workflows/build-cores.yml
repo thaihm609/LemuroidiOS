@@ -1,0 +1,71 @@
+name: Build cores (same versions as Lemuroid Android)
+
+# Lemuroid Android 1.17 ships libretro cores from the 2025-11-18 nightlies (LemuroidCores 1.17.0).
+# Newer cores write save states the older Android cores cannot read, so the iOS app uses cores built
+# from exactly the same commits. Run once (or when Android updates its cores); the IPA build then
+# downloads them from the "cores-android" release.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-cores.yml
+      - scripts/build_core.sh
+      - scripts/pack_core.sh
+
+permissions:
+  contents: write
+
+jobs:
+  core:
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { core: mgba, repo: libretro/mgba, ref: c758314a6, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: snes9x, repo: libretro/snes9x, ref: 5a40cd55, dir: libretro, cmd: "make platform=ios-arm64 -j4" }
+          - { core: fceumm, repo: libretro/libretro-fceumm, ref: 5cd4a43, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: gambatte, repo: libretro/gambatte-libretro, ref: b752252, dir: ".", cmd: "if [ -f Makefile.libretro ]; then make -f Makefile.libretro platform=ios-arm64 -j4; else make platform=ios-arm64 -j4; fi" }
+          - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, ref: cecccacf, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: fbneo, repo: libretro/FBNeo, ref: "before:2025-11-17", dir: src/burner/libretro, cmd: "make platform=ios-arm64 -j4" }
+          # Lemuroid's "melonds" is melonDS DS 1.3.1 (renamed), not the old melonDS core.
+          - { core: melonds, repo: JesseTG/melonds-ds, ref: v1.3.1, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release --toolchain ./cmake/toolchain/ios.toolchain.cmake -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=14 -DENABLE_OPENGL=OFF -DENABLE_JIT=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Build ${{ matrix.core }}
+        run: bash scripts/build_core.sh "${{ matrix.core }}" "${{ matrix.repo }}" "${{ matrix.ref }}" "${{ matrix.dir }}" "${{ matrix.cmd }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-${{ matrix.core }}
+          path: out/*.framework.zip
+
+  publish:
+    needs: core
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: core-*
+          merge-multiple: true
+          path: cores
+
+      - run: ls -l cores
+
+      - name: Publish the cores
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cores-android
+          name: Cores (same versions as Lemuroid Android 1.17)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: cores/*.framework.zip

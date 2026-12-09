@@ -301,12 +301,24 @@ final class EmulatorSession: ObservableObject {
 
     /// The core's screen layout option (melonDS or DeSmuME), if the running core has one.
     func screenLayoutOption() -> CoreOption? {
-        coreOptions().first { $0.key == "melonds_screen_layout" || $0.key == "desmume_screens_layout" }
+        // melonDS DS (what Lemuroid Android ships as "melonds"), old melonDS, DeSmuME.
+        let keys = ["melonds_screen_layout1", "melonds_screen_layout", "desmume_screens_layout"]
+        let options = coreOptions()
+        return keys.lazy.compactMap { key in options.first { $0.key == key } }.first
     }
 
     /// Readable name of a layout value of either core.
     static func screenLayoutName(_ value: String) -> String {
         let v = value.lowercased()
+        switch v {  // melonDS DS values
+        case "top": return "Chỉ màn hình trên"
+        case "bottom": return "Chỉ màn hình dưới"
+        case "top-bottom": return "Hai màn: trên / dưới"
+        case "bottom-top": return "Hai màn: dưới / trên"
+        case "left-right": return "Hai màn cạnh nhau"
+        case "right-left": return "Hai màn cạnh nhau (đảo)"
+        default: break
+        }
         if v.contains("hybrid") {
             return v.contains("bottom") ? "Màn dưới lớn, màn trên nhỏ" : "Màn trên lớn, màn dưới nhỏ"
         }
@@ -325,7 +337,10 @@ final class EmulatorSession: ObservableObject {
             show("Core này không đổi được bố cục màn hình")
             return
         }
-        let order = ["top/bottom", "top only", "bottom only", "hybrid top", "hybrid/top", "hybrid bottom", "hybrid/bottom"]
+        let order = [
+            "top-bottom", "top/bottom", "top", "top only", "bottom", "bottom only",
+            "hybrid-top", "hybrid top", "hybrid/top", "hybrid-bottom", "hybrid bottom", "hybrid/bottom",
+        ]
         let cycle = order.compactMap { wanted in option.values.first { $0.lowercased() == wanted } }
         let values = cycle.isEmpty ? option.values : cycle
         guard !values.isEmpty else { return }
