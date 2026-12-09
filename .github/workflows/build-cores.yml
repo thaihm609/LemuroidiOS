@@ -29,8 +29,8 @@ jobs:
           - { core: gambatte, repo: libretro/gambatte-libretro, ref: b752252, dir: ".", cmd: "if [ -f Makefile.libretro ]; then make -f Makefile.libretro platform=ios-arm64 -j4; else make platform=ios-arm64 -j4; fi" }
           - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, ref: cecccacf, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
           - { core: fbneo, repo: libretro/FBNeo, ref: "before:2025-11-17", dir: src/burner/libretro, cmd: "make platform=ios-arm64 -j4" }
-          # Lemuroid's "melonds" is melonDS DS 1.3.1 (renamed), not the old melonDS core.
-          - { core: melonds, repo: JesseTG/melonds-ds, ref: v1.3.1, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release --toolchain ./cmake/toolchain/ios.toolchain.cmake -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=14 -DENABLE_OPENGL=OFF -DENABLE_JIT=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+          # Lemuroid's "melonds" is melonDS DS (renamed), not the old melonDS core.
+          - { core: melonds, repo: JesseTG/melonds-ds, ref: "before:2025-11-17", dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release --toolchain ./cmake/toolchain/ios.toolchain.cmake -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=14 -DENABLE_OPENGL=OFF -DENABLE_JIT=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
     steps:
       - uses: actions/checkout@v4
 

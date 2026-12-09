@@ -17,7 +17,9 @@ git -C "$src" submodule update -q --init --recursive --depth 1 || true
 echo "$core: $repo @ $(git -C "$src" rev-parse --short HEAD) ($(git -C "$src" log -1 --format=%cs))"
 touch "$root/work/.start-$core"
 (cd "$src/$dir" && bash -c "$cmd")
-dylib="$(find "$src" -name '*.dylib' -newer "$root/work/.start-$core" -size +100k | head -n 1)"
+# The core itself (…_libretro….dylib), not a helper library built next to it.
+dylib="$(find "$src" -name '*_libretro*.dylib' -newer "$root/work/.start-$core" -size +100k | head -n 1)"
+[ -n "$dylib" ] || dylib="$(find "$src" -name '*.dylib' -newer "$root/work/.start-$core" -size +100k | head -n 1)"
 [ -n "$dylib" ] || { echo "::error::$core: no dylib built"; exit 1; }
 lipo -info "$dylib" || true
 bash "$root/scripts/pack_core.sh" "$dylib" "$core" out
