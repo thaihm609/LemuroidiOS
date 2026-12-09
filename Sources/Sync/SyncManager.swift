@@ -16,6 +16,8 @@ final class SyncManager: ObservableObject {
     /// Games whose own files are being synced right after they were played (Game.id).
     @Published private(set) var syncingGames: Set<String> = []
     @Published private(set) var status = ""
+    /// Files moved by the last syncs, newest first (Settings > Chi tiết).
+    @Published private(set) var log: [String] = []
     @Published private(set) var lastSync: Date?
     /// Bumped after sign-in / sign-out so views re-read the provider state.
     @Published private(set) var accountsRevision = 0
@@ -79,6 +81,7 @@ final class SyncManager: ObservableObject {
                         )
                         stats.add(result)
                     }
+                    self.appendLog(stats.log, title: "Đồng bộ toàn bộ (\(provider.name))")
                     var line = "\(provider.name): ↑\(stats.uploaded) ↓\(stats.downloaded)"
                     if stats.failed > 0 {
                         line += ", lỗi \(stats.failed) (\(stats.firstError ?? ""))"
@@ -111,7 +114,12 @@ final class SyncManager: ObservableObject {
         let active = providers.filter { $0.isAvailable && $0.isSignedIn }
         Task {
             Paths.ensure()
+            // The game screen writes the last save and the auto state when it closes: wait for it.
+            for _ in 0..<50 where PlayingGameFiles.shared.contains(game.saveURL) {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
             var failed: String?
+            var total = SyncStats()
             for provider in active {
                 for folder in Self.folders where provider.syncsStates || !folder.isState {
                     let include: (String) -> Bool = folder.isState
@@ -124,6 +132,7 @@ final class SyncManager: ObservableObject {
                             direction: .newest,
                             include: include
                         )
+                        total.add(stats)
                         if stats.failed > 0, failed == nil { failed = stats.firstError }
                     } catch {
                         if failed == nil { failed = error.localizedDescription }
@@ -131,10 +140,15 @@ final class SyncManager: ObservableObject {
                 }
             }
             self.syncingGames.remove(game.id)
-            if let failed {
-                self.status = "\(game.title): lỗi đồng bộ (\(failed))"
-            } else {
-                let now = Date()
+            self.appendLog(total.log, title: game.title)
+            let now = Date()
+            let formatter = DateFormatter()
+            formatter.dateStyle = .short
+            formatter.timeStyle = .short
+            var line = "\(game.title): ↑\(total.uploaded) ↓\(total.downloaded)"
+            if let failed { line += ", lỗi (\(failed))" }
+            self.status = "Lần cuối: \(formatter.string(from: now))\n" + line
+            if failed == nil {
                 self.lastSync = now
                 UserDefaults.standard.set(now, forKey: "lastSync")
             }
@@ -176,6 +190,13 @@ final class SyncManager: ObservableObject {
                 try? fm.removeItem(at: target.local.appendingPathComponent(path))
             }
         }
+    }
+
+    private func appendLog(_ lines: [String], title: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        let header = "\(formatter.string(from: Date())) · \(title): " + (lines.isEmpty ? "không có gì thay đổi" : "\(lines.count) file")
+        log = Array(([header] + lines.map { "   " + $0 } + log).prefix(200))
     }
 
     nonisolated private static let folders: [(remote: String, local: URL, isState: Bool)] = [

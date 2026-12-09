@@ -62,6 +62,16 @@ struct SettingsView: View {
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
+                    if !sync.log.isEmpty {
+                        NavigationLink("Chi tiết các lần đồng bộ") {
+                            List(Array(sync.log.enumerated()), id: \.offset) { _, line in
+                                Text(line)
+                                    .font(.system(.footnote, design: .monospaced))
+                                    .foregroundColor(line.hasPrefix(" ") ? .secondary : .primary)
+                            }
+                            .navigationTitle("Nhật ký đồng bộ")
+                        }
+                    }
                 }
 
                 Section(

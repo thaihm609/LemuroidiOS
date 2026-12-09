@@ -55,12 +55,15 @@ struct SyncStats {
     var downloaded = 0
     var failed = 0
     var firstError: String?
+    /// "↑ saves/Game.srm", "↓ …", "✗ … (error)": what this sync did, file by file.
+    var log: [String] = []
 
     mutating func add(_ other: SyncStats) {
         uploaded += other.uploaded
         downloaded += other.downloaded
         failed += other.failed
         if firstError == nil { firstError = other.firstError }
+        log += other.log
     }
 }
 

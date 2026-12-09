@@ -295,9 +295,11 @@ final class GoogleDriveProvider: CloudProvider {
                 case let (remoteItem?, nil):
                     try await download(remoteItem, to: localFolder.appendingPathComponent(path))
                     stats.downloaded += 1
+                    stats.log.append("↓ \(remoteFolder)/\(path)")
                 case let (nil, localFile?):
                     try await create(folderID: folder, path: path, file: localFile)
                     stats.uploaded += 1
+                    stats.log.append("↑ \(remoteFolder)/\(path)")
                 case let (remoteItem?, localFile?):
                     let localMillis = localFile.modifiedMillis
                     if localMillis == remoteItem.modifiedMillis { continue }
@@ -308,9 +310,11 @@ final class GoogleDriveProvider: CloudProvider {
                     if direction.shouldUpload(local: localMillis, remote: remoteItem.modifiedMillis) {
                         try await update(remoteItem, file: localFile)
                         stats.uploaded += 1
+                        stats.log.append("↑ \(remoteFolder)/\(path)")
                     } else if direction != .newest || remoteItem.modifiedMillis > localMillis {
                         try await download(remoteItem, to: localFile.url)
                         stats.downloaded += 1
+                        stats.log.append("↓ \(remoteFolder)/\(path)")
                     }
                 case (nil, nil):
                     break

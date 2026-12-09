@@ -340,23 +340,29 @@ final class OneDriveProvider: CloudProvider {
         )
 
         // Several transfers at the same time, like Lemuroid Android.
-        await withTaskGroup(of: Outcome.self) { group in
+        await withTaskGroup(of: (String, Outcome).self) { group in
             var queue = paths.makeIterator()
             for _ in 0..<Self.parallelTransfers {
                 guard let path = queue.next() else { break }
-                group.addTask { await self.syncFile(path, job) }
+                group.addTask { (path, await self.syncFile(path, job)) }
             }
-            for await outcome in group {
+            for await (path, outcome) in group {
+                let name = "\(remoteFolder)/\(path)"
                 switch outcome {
-                case .uploaded: stats.uploaded += 1
-                case .downloaded: stats.downloaded += 1
+                case .uploaded:
+                    stats.uploaded += 1
+                    stats.log.append("↑ \(name)")
+                case .downloaded:
+                    stats.downloaded += 1
+                    stats.log.append("↓ \(name)")
                 case .unchanged: break
                 case let .failed(message):
                     stats.failed += 1
+                    stats.log.append("✗ \(name): \(message)")
                     if stats.firstError == nil { stats.firstError = message }
                 }
                 if let path = queue.next() {
-                    group.addTask { await self.syncFile(path, job) }
+                    group.addTask { (path, await self.syncFile(path, job)) }
                 }
             }
         }
