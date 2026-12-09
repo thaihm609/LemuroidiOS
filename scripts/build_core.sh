@@ -10,7 +10,7 @@ src="work/$core"
 rm -rf "$src"
 git clone -q --filter=blob:none "https://github.com/$repo" "$src"
 if [[ "$ref" == before:* ]]; then
-  ref="$(git -C "$src" rev-list -1 --before="${ref#before:}T23:59:59" HEAD)"
+  ref="$(git -C "$src" rev-list -1 --first-parent --before="${ref#before:}T23:59:59" HEAD)"
 fi
 git -C "$src" checkout -q "$ref"
 git -C "$src" submodule update -q --init --recursive --depth 1 || true

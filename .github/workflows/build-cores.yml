@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { core: mgba, repo: libretro/mgba, ref: c758314a6, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: mgba, repo: libretro/mgba, ref: c758314a6, dir: ".", cmd: "sed -i '' 's/DEFINES += -DHAVE_STRLCPY$/DEFINES += -DHAVE_STRLCPY -DHAVE_LOCALE/' Makefile.libretro && make -f Makefile.libretro platform=ios-arm64 -j4" }
           - { core: snes9x, repo: libretro/snes9x, ref: 5a40cd55, dir: libretro, cmd: "make platform=ios-arm64 -j4" }
           - { core: fceumm, repo: libretro/libretro-fceumm, ref: 5cd4a43, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
           - { core: gambatte, repo: libretro/gambatte-libretro, ref: b752252, dir: ".", cmd: "if [ -f Makefile.libretro ]; then make -f Makefile.libretro platform=ios-arm64 -j4; else make platform=ios-arm64 -j4; fi" }
