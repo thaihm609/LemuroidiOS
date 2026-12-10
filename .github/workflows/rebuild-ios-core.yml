@@ -13,6 +13,19 @@ on:
       cmd: { description: "Build command", required: true }
       tag: { description: "Release to update", required: true, default: "cores-android" }
 
+  # A push of this file rebuilds the default below (FBNeo at the LemuroidCores 1.17.0 commit).
+  push:
+    paths:
+      - .github/workflows/rebuild-ios-core.yml
+
+env:
+  CORE: ${{ inputs.core || 'fbneo' }}
+  REPO: ${{ inputs.repo || 'libretro/FBNeo' }}
+  REF: ${{ inputs.ref || '56ab07bab' }}
+  DIR: ${{ inputs.dir || 'src/burner/libretro' }}
+  CMD: ${{ inputs.cmd || 'make platform=ios-arm64 -j4' }}
+  TAG: ${{ inputs.tag || 'cores-android' }}
+
 permissions:
   contents: write
 
@@ -26,12 +39,12 @@ jobs:
         with:
           xcode-version: latest-stable
       - name: Build
-        run: bash scripts/build_core.sh ios "${{ inputs.core }}" "${{ inputs.repo }}" "${{ inputs.ref }}" "${{ inputs.dir }}" "${{ inputs.cmd }}"
+        run: bash scripts/build_core.sh ios "$CORE" "$REPO" "$REF" "$DIR" "$CMD"
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag }}
+          tag_name: ${{ env.TAG }}
           prerelease: true
           make_latest: false
           overwrite_files: true
-          files: out/${{ inputs.core }}_libretro.framework.zip
+          files: out/${{ env.CORE }}_libretro.framework.zip
