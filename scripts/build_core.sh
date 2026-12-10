@@ -1,9 +1,11 @@
 #!/bin/bash
-# build_core.sh <core> <github repo> <commit, tag or before:YYYY-MM-DD> <subfolder> <build command>
-# Builds a libretro core for iOS arm64 from a fixed commit (the one Lemuroid Android ships, so save
-# states are compatible both ways) and packs it into out/<core>_libretro.framework.
+# build_core.sh <platform ios|android> <core> <github repo> <commit, tag or before:YYYY-MM-DD> <subfolder> <build command>
+# Builds a libretro core from a fixed commit. iOS and Android use the same commits, so save states
+# move between the two apps. Output in out/:
+#   ios:     <core>_libretro.framework.zip
+#   android: android-arm64-v8a-lib<core>_libretro_android.so (Lemuroid's file name, ABI prefixed)
 set -euo pipefail
-core="$1"; repo="$2"; ref="$3"; dir="$4"; cmd="$5"
+platform="$1"; core="$2"; repo="$3"; ref="$4"; dir="$5"; cmd="$6"
 root="$PWD"
 mkdir -p out work
 src="work/$core"
@@ -14,13 +16,27 @@ if [[ "$ref" == before:* ]]; then
 fi
 git -C "$src" checkout -q "$ref"
 git -C "$src" submodule update -q --init --recursive --depth 1 || true
-echo "$core: $repo @ $(git -C "$src" rev-parse --short HEAD) ($(git -C "$src" log -1 --format=%cs))"
+echo "$core ($platform): $repo @ $(git -C "$src" rev-parse --short HEAD) ($(git -C "$src" log -1 --format=%cs))"
+echo "$core $repo $(git -C "$src" rev-parse HEAD)" > "out/$platform-$core.commit"
 touch "$root/work/.start-$core"
 (cd "$src/$dir" && bash -c "$cmd")
-# The core itself (…_libretro….dylib), not a helper library built next to it.
-dylib="$(find "$src" -name '*_libretro*.dylib' -newer "$root/work/.start-$core" -size +100k | head -n 1)"
-[ -n "$dylib" ] || dylib="$(find "$src" -name '*.dylib' -newer "$root/work/.start-$core" -size +100k | head -n 1)"
-[ -n "$dylib" ] || { echo "::error::$core: no dylib built"; exit 1; }
-lipo -info "$dylib" || true
-bash "$root/scripts/pack_core.sh" "$dylib" "$core" out
-(cd out && zip -qry "${core}_libretro.framework.zip" "${core}_libretro.framework")
+
+newer() { find "$src" -name "$1" -newer "$root/work/.start-$core" -size +100k; }
+
+if [ "$platform" = ios ]; then
+  # The core itself (…_libretro….dylib), not a helper library built next to it.
+  dylib="$(newer '*_libretro*.dylib' | head -n 1)"
+  [ -n "$dylib" ] || dylib="$(newer '*.dylib' | head -n 1)"
+  [ -n "$dylib" ] || { echo "::error::$core: no dylib built"; exit 1; }
+  lipo -info "$dylib" || true
+  bash "$root/scripts/pack_core.sh" "$dylib" "$core" out
+  (cd out && zip -qry "${core}_libretro.framework.zip" "${core}_libretro.framework" && rm -rf "${core}_libretro.framework")
+else
+  # ndk-build: libs/arm64-v8a/*.so is the stripped library; CMake: the build folder.
+  so="$(newer '*.so' | grep '/libs/arm64-v8a/' | head -n 1 || true)"
+  [ -n "$so" ] || so="$(newer '*libretro*.so' | grep -v '/obj/' | head -n 1 || true)"
+  [ -n "$so" ] || { echo "::error::$core: no .so built"; exit 1; }
+  file "$so" || true
+  cp "$so" "out/android-arm64-v8a-lib${core}_libretro_android.so"
+  ls -l "out/android-arm64-v8a-lib${core}_libretro_android.so"
+fi

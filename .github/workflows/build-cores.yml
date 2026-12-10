@@ -1,9 +1,10 @@
-name: Build cores (same versions as Lemuroid Android)
+name: Build cores (iOS + Android, same commits)
 
-# Lemuroid Android 1.17 ships libretro cores from the 2025-11-18 nightlies (LemuroidCores 1.17.0).
-# Newer cores write save states the older Android cores cannot read, so the iOS app uses cores built
-# from exactly the same commits. Run once (or when Android updates its cores); the IPA build then
-# downloads them from the "cores-android" release.
+# Builds every core twice, for the iOS app and for the Lemuroid Android fork, from the same
+# commits (the libretro sources as of SNAPSHOT), and publishes them in the release "cores-<SNAPSHOT>".
+# Save states then move between the two apps in both directions.
+# To update the cores: change SNAPSHOT (both jobs' matrices use "before:<date>") and the tag below,
+# then CORES_TAG in scripts/fetch_cores.sh and in the Android fork.
 
 on:
   workflow_dispatch:
@@ -16,56 +17,86 @@ on:
 permissions:
   contents: write
 
+env:
+  CORES_TAG: cores-2026.12.08
+
 jobs:
-  core:
+  ios:
     runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { core: mgba, repo: libretro/mgba, ref: c758314a6, dir: ".", cmd: "sed -i '' 's/DEFINES += -DHAVE_STRLCPY$/DEFINES += -DHAVE_STRLCPY -DHAVE_LOCALE/' Makefile.libretro && make -f Makefile.libretro platform=ios-arm64 -j4" }
-          - { core: snes9x, repo: libretro/snes9x, ref: 5a40cd55, dir: libretro, cmd: "make platform=ios-arm64 -j4" }
-          - { core: fceumm, repo: libretro/libretro-fceumm, ref: 5cd4a43, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
-          - { core: gambatte, repo: libretro/gambatte-libretro, ref: b752252, dir: ".", cmd: "if [ -f Makefile.libretro ]; then make -f Makefile.libretro platform=ios-arm64 -j4; else make platform=ios-arm64 -j4; fi" }
-          - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, ref: cecccacf, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
-          - { core: fbneo, repo: libretro/FBNeo, ref: "before:2025-11-17", dir: src/burner/libretro, cmd: "make platform=ios-arm64 -j4" }
+          - { core: mgba, repo: libretro/mgba, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+          - { core: snes9x, repo: libretro/snes9x, dir: libretro, cmd: "make platform=ios-arm64 -j4" }
+          - { core: fceumm, repo: libretro/libretro-fceumm, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: gambatte, repo: libretro/gambatte-libretro, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, dir: ".", cmd: "make -f Makefile.libretro platform=ios-arm64 -j4" }
+          - { core: fbneo, repo: libretro/FBNeo, dir: src/burner/libretro, cmd: "make platform=ios-arm64 -j4" }
           # Lemuroid's "melonds" is melonDS DS (renamed), not the old melonDS core.
-          - { core: melonds, repo: JesseTG/melonds-ds, ref: "before:2025-11-17", dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release --toolchain ./cmake/toolchain/ios.toolchain.cmake -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=14 -DENABLE_OPENGL=OFF -DENABLE_JIT=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+          - { core: melonds, repo: JesseTG/melonds-ds, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release --toolchain ./cmake/toolchain/ios.toolchain.cmake -DPLATFORM=OS64 -DDEPLOYMENT_TARGET=14 -DENABLE_OPENGL=OFF -DENABLE_JIT=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
     steps:
       - uses: actions/checkout@v4
-
       - name: Select latest Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-
-      - name: Build ${{ matrix.core }}
-        run: bash scripts/build_core.sh "${{ matrix.core }}" "${{ matrix.repo }}" "${{ matrix.ref }}" "${{ matrix.dir }}" "${{ matrix.cmd }}"
-
+      - name: Build ${{ matrix.core }} for iOS
+        run: bash scripts/build_core.sh ios "${{ matrix.core }}" "${{ matrix.repo }}" "before:2026-12-08" "${{ matrix.dir }}" "${{ matrix.cmd }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: core-${{ matrix.core }}
-          path: out/*.framework.zip
+          name: ios-${{ matrix.core }}
+          path: out/*
+
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { core: mgba, repo: libretro/mgba, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+          - { core: snes9x, repo: libretro/snes9x, dir: libretro, cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
+          - { core: fceumm, repo: libretro/libretro-fceumm, dir: ".", cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
+          - { core: gambatte, repo: libretro/gambatte-libretro, dir: libgambatte/libretro, cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
+          - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, dir: libretro, cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
+          - { core: fbneo, repo: libretro/FBNeo, dir: src/burner/libretro, cmd: "(make generate-files || true) && $NDK/ndk-build -j4 $NDK_ARGS" }
+          - { core: melonds, repo: JesseTG/melonds-ds, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_OGLRENDERER=OFF -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ${{ matrix.core }} for Android (arm64-v8a)
+        run: |
+          export NDK="$ANDROID_NDK_LATEST_HOME"
+          # 16 KB pages (Android 15+ devices) like Lemuroid's own cores.
+          export NDK_ARGS="APP_ABI=arm64-v8a APP_PLATFORM=android-24 APP_LDFLAGS=-Wl,-z,max-page-size=16384"
+          bash scripts/build_core.sh android "${{ matrix.core }}" "${{ matrix.repo }}" "before:2026-12-08" "${{ matrix.dir }}" "${{ matrix.cmd }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ matrix.core }}
+          path: out/*
 
   publish:
-    needs: core
+    needs: [ios, android]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: core-*
           merge-multiple: true
           path: cores
-
-      - run: ls -l cores
-
+      - name: List
+        run: |
+          ls -l cores
+          cat cores/*.commit > cores/COMMITS.txt
+          cat cores/COMMITS.txt
       - name: Publish the cores
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: cores-android
-          name: Cores (same versions as Lemuroid Android 1.17)
+          tag_name: ${{ env.CORES_TAG }}
+          name: Cores ${{ env.CORES_TAG }} (iOS + Android, same commits)
           prerelease: true
           make_latest: false
           overwrite_files: true
-          files: cores/*.framework.zip
+          files: |
+            cores/*.framework.zip
+            cores/android-*.so
+            cores/COMMITS.txt
