@@ -148,56 +148,26 @@ final class EmulatorSession: ObservableObject {
         return destination
     }
 
-    /// FBNeo finds the game by the zip's name, exactly ("mslug5", never "Mslug5" or "mslug5 "), and
-    /// reads the ROM chips straight from that zip. Two common cases are fixed here:
-    /// - a renamed file the Files app capitalised: the core gets a lower-case link to it;
-    /// - a download that wraps the real set ("Metal Slug 5 (NGM-2680).zip" holding "mslug5.zip"):
-    ///   the inner zips are extracted and the core gets the game's own set.
-    /// Links to the other zips of the folder are added for the parent sets of clones; BIOS sets are
-    /// in system/fbneo.
+    /// FBNeo finds the game by the zip's name, exactly ("mslug5", never "Mslug5" or "mslug5 "): the
+    /// Files app's keyboard often capitalises a renamed file. When the name is not already lower case,
+    /// the core gets a lower-case link to the zip, next to links to the other zips of its folder
+    /// (parent sets of clones). BIOS sets are in system/fbneo.
     private static func arcadeSetURL(_ source: URL) throws -> URL {
+        let name = source.deletingPathExtension().lastPathComponent
+        let setName = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard setName != name else { return source }
         let fm = FileManager.default
         let folder = Paths.unzipped.appendingPathComponent("arcade", isDirectory: true)
-        func setName(_ url: URL) -> String {
-            url.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        try? fm.removeItem(at: Paths.unzipped)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let siblings = (try? fm.contentsOfDirectory(at: source.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
+        for sibling in siblings where sibling.pathExtension.lowercased() == "zip" && sibling != source {
+            let link = folder.appendingPathComponent(
+                sibling.deletingPathExtension().lastPathComponent
+                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + ".zip")
+            try? fm.createSymbolicLink(at: link, withDestinationURL: sibling)
         }
-        func prepareFolder() throws {
-            try? fm.removeItem(at: Paths.unzipped)
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            let siblings = (try? fm.contentsOfDirectory(at: source.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
-            for sibling in siblings where sibling.pathExtension.lowercased() == "zip" && sibling != source {
-                try? fm.createSymbolicLink(at: folder.appendingPathComponent(setName(sibling) + ".zip"), withDestinationURL: sibling)
-            }
-        }
-
-        // Zips inside the zip: the real sets.
-        if let archive = try? ZipArchive(url: source) {
-            let files = archive.entries.filter { !$0.name.hasSuffix("/") }
-            let inner = files.filter { $0.name.lowercased().hasSuffix(".zip") }
-            if !inner.isEmpty && inner.count == files.count {
-                try prepareFolder()
-                var games: [(url: URL, size: Int)] = []
-                for entry in inner {
-                    let url = folder.appendingPathComponent(setName(URL(fileURLWithPath: entry.name)) + ".zip")
-                    try? fm.removeItem(at: url)
-                    try archive.extract(entry.name, to: url)
-                    if GameSystem.isArcadeBios(url) {
-                        GameSystem.installArcadeBios(url)
-                    } else {
-                        let size = ((try? fm.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
-                        games.append((url, size))
-                    }
-                }
-                // Several sets (a clone with its parent): the clone is the small one, the game to play.
-                if let game = (games.count > 1 ? games.min { $0.size < $1.size } : games.first) {
-                    return game.url
-                }
-            }
-        }
-
-        guard setName(source) != source.deletingPathExtension().lastPathComponent else { return source }
-        try prepareFolder()
-        let link = folder.appendingPathComponent(setName(source) + ".zip")
+        let link = folder.appendingPathComponent(setName + ".zip")
         try? fm.removeItem(at: link)
         try fm.createSymbolicLink(at: link, withDestinationURL: source)
         return link
