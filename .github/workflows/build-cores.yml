@@ -62,7 +62,7 @@ jobs:
           - { core: gambatte, repo: libretro/gambatte-libretro, dir: libgambatte/libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: fbneo, repo: libretro/FBNeo, dir: src/burner/libretro, cmd: "(make generate-files || true) && $NDK/ndk-build -C jni -j4 $NDK_ARGS" }
-          - { core: geolith, repo: libretro/geolith-libretro, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
+          - { core: geolith, repo: libretro/geolith-libretro, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS LOCAL_ARM_MODE=arm APP_CFLAGS=\"-O3 -fomit-frame-pointer\"" }
           - { core: melonds, repo: JesseTG/melonds-ds, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_OGLRENDERER=OFF -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$ABI -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
     steps:
       - uses: actions/checkout@v4
