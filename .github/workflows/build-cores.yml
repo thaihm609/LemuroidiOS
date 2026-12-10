@@ -55,11 +55,11 @@ jobs:
       matrix:
         include:
           - { core: mgba, repo: libretro/mgba, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
-          - { core: snes9x, repo: libretro/snes9x, dir: libretro, cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
-          - { core: fceumm, repo: libretro/libretro-fceumm, dir: ".", cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
-          - { core: gambatte, repo: libretro/gambatte-libretro, dir: libgambatte/libretro, cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
-          - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, dir: libretro, cmd: "$NDK/ndk-build -j4 $NDK_ARGS" }
-          - { core: fbneo, repo: libretro/FBNeo, dir: src/burner/libretro, cmd: "(make generate-files || true) && $NDK/ndk-build -j4 $NDK_ARGS" }
+          - { core: snes9x, repo: libretro/snes9x, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
+          - { core: fceumm, repo: libretro/libretro-fceumm, dir: ".", cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
+          - { core: gambatte, repo: libretro/gambatte-libretro, dir: libgambatte/libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
+          - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
+          - { core: fbneo, repo: libretro/FBNeo, dir: src/burner/libretro, cmd: "(make generate-files || true) && $NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: melonds, repo: JesseTG/melonds-ds, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_OGLRENDERER=OFF -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
     steps:
       - uses: actions/checkout@v4
