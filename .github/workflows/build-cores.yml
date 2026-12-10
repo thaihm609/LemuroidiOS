@@ -56,22 +56,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { core: mgba, repo: libretro/mgba, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+          - { core: mgba, repo: libretro/mgba, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$ABI -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
           - { core: snes9x, repo: libretro/snes9x, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: fceumm, repo: libretro/libretro-fceumm, dir: ".", cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: gambatte, repo: libretro/gambatte-libretro, dir: libgambatte/libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: genesis_plus_gx, repo: libretro/Genesis-Plus-GX, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: fbneo, repo: libretro/FBNeo, dir: src/burner/libretro, cmd: "(make generate-files || true) && $NDK/ndk-build -C jni -j4 $NDK_ARGS" }
           - { core: geolith, repo: libretro/geolith-libretro, dir: libretro, cmd: "$NDK/ndk-build -C jni -j4 $NDK_ARGS" }
-          - { core: melonds, repo: JesseTG/melonds-ds, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_OGLRENDERER=OFF -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
+          - { core: melonds, repo: JesseTG/melonds-ds, dir: ".", cmd: "cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_OGLRENDERER=OFF -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=$ABI -DANDROID_PLATFORM=24 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && cmake --build build -j4" }
     steps:
       - uses: actions/checkout@v4
-      - name: Build ${{ matrix.core }} for Android (arm64-v8a)
+      - name: Build ${{ matrix.core }} for Android (arm64-v8a, armeabi-v7a)
         run: |
           export NDK="$ANDROID_NDK_LATEST_HOME"
-          # 16 KB pages (Android 15+ devices) like Lemuroid's own cores.
-          export NDK_ARGS="APP_ABI=arm64-v8a APP_PLATFORM=android-24 APP_LDFLAGS=-Wl,-z,max-page-size=16384"
-          bash scripts/build_core.sh android "${{ matrix.core }}" "${{ matrix.repo }}" "before:2026-12-08" "${{ matrix.dir }}" "${{ matrix.cmd }}"
+          # arm64 phones, and 32-bit Android (TV boxes such as the Mi Box) with armeabi-v7a.
+          # The 32-bit build may fail for a core: the app then keeps Lemuroid's own core there.
+          for ABI in arm64-v8a armeabi-v7a; do
+            export ABI
+            # 16 KB pages (Android 15+ devices) like Lemuroid's own cores.
+            export NDK_ARGS="APP_ABI=$ABI APP_PLATFORM=android-24 APP_LDFLAGS=-Wl,-z,max-page-size=16384"
+            if ! bash scripts/build_core.sh android "${{ matrix.core }}" "${{ matrix.repo }}" "before:2026-12-08" "${{ matrix.dir }}" "${{ matrix.cmd }}"; then
+              [ "$ABI" = arm64-v8a ] && exit 1
+              echo "::warning::${{ matrix.core }}: no $ABI build"
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: android-${{ matrix.core }}

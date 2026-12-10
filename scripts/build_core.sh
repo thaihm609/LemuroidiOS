@@ -3,9 +3,11 @@
 # Builds a libretro core from a fixed commit. iOS and Android use the same commits, so save states
 # move between the two apps. Output in out/:
 #   ios:     <core>_libretro.framework.zip
-#   android: android-arm64-v8a-lib<core>_libretro_android.so (Lemuroid's file name, ABI prefixed)
+#   android: android-<ABI>-lib<core>_libretro_android.so (Lemuroid's file name, ABI prefixed;
+#            ABI from the environment, arm64-v8a by default)
 set -euo pipefail
 platform="$1"; core="$2"; repo="$3"; ref="$4"; dir="$5"; cmd="$6"
+ABI="${ABI:-arm64-v8a}"
 root="$PWD"
 mkdir -p out work
 src="work/$core"
@@ -32,11 +34,11 @@ if [ "$platform" = ios ]; then
   bash "$root/scripts/pack_core.sh" "$dylib" "$core" out
   (cd out && zip -qry "${core}_libretro.framework.zip" "${core}_libretro.framework" && rm -rf "${core}_libretro.framework")
 else
-  # ndk-build: libs/arm64-v8a/*.so is the stripped library; CMake: the build folder.
-  so="$(newer '*.so' | grep '/libs/arm64-v8a/' | head -n 1 || true)"
+  # ndk-build: libs/<ABI>/*.so is the stripped library; CMake: the build folder.
+  so="$(newer '*.so' | grep "/libs/$ABI/" | head -n 1 || true)"
   [ -n "$so" ] || so="$(newer '*libretro*.so' | grep -v '/obj/' | head -n 1 || true)"
   [ -n "$so" ] || { echo "::error::$core: no .so built"; exit 1; }
   file "$so" || true
-  cp "$so" "out/android-arm64-v8a-lib${core}_libretro_android.so"
-  ls -l "out/android-arm64-v8a-lib${core}_libretro_android.so"
+  cp "$so" "out/android-$ABI-lib${core}_libretro_android.so"
+  ls -l "out/android-$ABI-lib${core}_libretro_android.so"
 fi
