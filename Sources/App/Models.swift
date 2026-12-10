@@ -225,6 +225,8 @@ enum GameSystem: String, CaseIterable, Identifiable {
         }
         if let binary, files.count <= 2 { return found(binary.0, binary.1) }
         let extensions = files.map { URL(fileURLWithPath: $0).pathExtension.lowercased() }
+        // A download that wraps arcade sets ("Game (NGM-2680).zip" holding "mslug5.zip").
+        if extensions.allSatisfy({ $0 == "zip" }) { return (.arcade, nil, false) }
         if extensions.contains(where: { notRomExtensions.contains($0) }) { return nil }
         return (.arcade, nil, false)
     }
