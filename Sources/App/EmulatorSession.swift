@@ -138,6 +138,7 @@ final class EmulatorSession: ObservableObject {
     /// Saves use the name of the file inside the zip (game.fileName), like Lemuroid on Android.
     private static func prepareROM(_ game: Game) throws -> URL {
         let source = game.playURL ?? game.url
+        if game.system == .arcade { return try arcadeSetURL(source) }
         guard let entry = game.archiveEntry else { return source }
         let fm = FileManager.default
         try? fm.removeItem(at: Paths.unzipped)
@@ -145,6 +146,31 @@ final class EmulatorSession: ObservableObject {
         let destination = Paths.unzipped.appendingPathComponent((entry as NSString).lastPathComponent)
         try ZipArchive(url: source).extract(entry, to: destination)
         return destination
+    }
+
+    /// FBNeo finds the game by the zip's name, exactly ("mslug5", never "Mslug5" or "mslug5 "): the
+    /// Files app's keyboard often capitalises a renamed file. When the name is not already lower case,
+    /// the core gets a lower-case link to the zip, next to links to the other zips of its folder
+    /// (parent sets of clones). BIOS sets are in system/fbneo.
+    private static func arcadeSetURL(_ source: URL) throws -> URL {
+        let name = source.deletingPathExtension().lastPathComponent
+        let setName = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard setName != name else { return source }
+        let fm = FileManager.default
+        let folder = Paths.unzipped.appendingPathComponent("arcade", isDirectory: true)
+        try? fm.removeItem(at: Paths.unzipped)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let siblings = (try? fm.contentsOfDirectory(at: source.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
+        for sibling in siblings where sibling.pathExtension.lowercased() == "zip" && sibling != source {
+            let link = folder.appendingPathComponent(
+                sibling.deletingPathExtension().lastPathComponent
+                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() + ".zip")
+            try? fm.createSymbolicLink(at: link, withDestinationURL: sibling)
+        }
+        let link = folder.appendingPathComponent(setName + ".zip")
+        try? fm.removeItem(at: link)
+        try fm.createSymbolicLink(at: link, withDestinationURL: source)
+        return link
     }
 
     /// Sends the enabled cheats to the core (all of them again: libretro has no "remove one").
