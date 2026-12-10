@@ -16,6 +16,8 @@ struct LibraryView: View {
     @State private var importMessage: String?
     @State private var deletingSavesOf: Game?
     @State private var query = ""
+    /// Section titles folded by the user (kept between launches), "|"-separated.
+    @AppStorage("collapsedSections") private var collapsedSections = ""
     @State private var recentPaths: [String] = RecentGames.paths()
 
     var body: some View {
@@ -151,6 +153,9 @@ struct LibraryView: View {
                 let summary = library.importFiles(urls)
                 summary.savedGames.forEach { sync.syncGame($0) }
                 var lines = ["Đã thêm \(summary.roms) game, \(summary.saves) file save."]
+                if summary.bios > 0 {
+                    lines.append("Đã cài \(summary.bios) file BIOS arcade (như neogeo.zip).")
+                }
                 if !summary.skipped.isEmpty {
                     lines.append("Bỏ qua: " + summary.skipped.joined(separator: ", "))
                 }
@@ -316,24 +321,50 @@ struct LibraryView: View {
         .buttonStyle(.plain)
     }
 
+    private var collapsed: Set<String> {
+        Set(collapsedSections.split(separator: "|").map(String.init))
+    }
+
+    private func toggleSection(_ title: String) {
+        var set = collapsed
+        if set.contains(title) { set.remove(title) } else { set.insert(title) }
+        collapsedSections = set.sorted().joined(separator: "|")
+    }
+
     private func gameSection(_ title: String, _ games: [Game], showSystem: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(title).font(.headline)
-                Text("\(games.count)").font(.caption).foregroundColor(.secondary)
-                Spacer()
+        // A search always shows its results, folded or not.
+        let isCollapsed = query.isEmpty && collapsed.contains(title)
+        return VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { toggleSection(title) }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(title).font(.headline).foregroundColor(.primary)
+                    Text("\(games.count)").font(.caption).foregroundColor(.secondary)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(.secondary)
+                        .rotationEffect(.degrees(isCollapsed ? -90 : 0))
+                        .frame(width: 32, height: 28)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isCollapsed ? "Mở \(title)" : "Thu gọn \(title)")
             .padding(.horizontal, 20)
-            VStack(spacing: 0) {
-                ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
-                    gameRow(game, showSystem: showSystem)
-                    if index < games.count - 1 {
-                        Divider().padding(.leading, 64)
+            if !isCollapsed {
+                VStack(spacing: 0) {
+                    ForEach(Array(games.enumerated()), id: \.element.id) { index, game in
+                        gameRow(game, showSystem: showSystem)
+                        if index < games.count - 1 {
+                            Divider().padding(.leading, 64)
+                        }
                     }
                 }
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+                .padding(.horizontal, 16)
             }
-            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
-            .padding(.horizontal, 16)
         }
     }
 

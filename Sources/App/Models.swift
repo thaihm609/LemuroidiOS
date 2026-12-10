@@ -159,6 +159,32 @@ enum GameSystem: String, CaseIterable, Identifiable {
         "srm", "sav", "state", "metadata", "json", "jpg", "jpeg", "png", "pdf", "ipa", "cht", "zip",
     ]
 
+    /// A BIOS set such as neogeo.zip: copied to system/fbneo, where the arcade core looks for it
+    /// whatever folder the game is in.
+    static func isArcadeBios(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "zip"
+            && arcadeBiosSets.contains(url.deletingPathExtension().lastPathComponent.lowercased())
+    }
+
+    static var arcadeBiosFolder: URL {
+        Paths.system.appendingPathComponent("fbneo", isDirectory: true)
+    }
+
+    /// Copies a BIOS set to arcadeBiosFolder unless the same file (same size) is already there.
+    @discardableResult
+    static func installArcadeBios(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        let destination = arcadeBiosFolder.appendingPathComponent(url.lastPathComponent.lowercased())
+        func size(_ u: URL) -> Int64 {
+            ((try? fm.attributesOfItem(atPath: u.path))?[.size] as? NSNumber)?.int64Value ?? -1
+        }
+        guard let source = try? CloudFiles.download(url), size(source) > 0 else { return false }
+        if size(source) == size(destination) { return true }
+        try? fm.createDirectory(at: arcadeBiosFolder, withIntermediateDirectories: true)
+        try? fm.removeItem(at: destination)
+        return (try? fm.copyItem(at: source, to: destination)) != nil
+    }
+
     /// Like detect, but also looks inside .zip files. A zip with one console ROM plays that ROM;
     /// otherwise a zip of ROM chips (or one in an "arcade"/"mame"/"neogeo"… folder) is an arcade game,
     /// given to the arcade core as it is.

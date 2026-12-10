@@ -50,8 +50,12 @@ final class LibraryStore: ObservableObject {
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
             for case let url as URL in enumerator {
-                guard seen.insert(url.standardizedFileURL.path).inserted,
-                      let found = GameSystem.detectGame(url)
+                guard seen.insert(url.standardizedFileURL.path).inserted else { continue }
+                if GameSystem.isArcadeBios(url) {
+                    GameSystem.installArcadeBios(url)
+                    continue
+                }
+                guard let found = GameSystem.detectGame(url)
                 else { continue }
                 result.append(Game(
                     url: url,
@@ -129,6 +133,7 @@ final class LibraryStore: ObservableObject {
     struct ImportResult {
         var roms = 0
         var saves = 0
+        var bios = 0
         var skipped: [String] = []
         /// Games whose save was replaced: sync them so the new save reaches the cloud.
         var savedGames: [Game] = []
@@ -146,6 +151,14 @@ final class LibraryStore: ObservableObject {
             let ext = url.pathExtension.lowercased()
             let destination: URL
             let isSave = ext == "srm" || ext == "sav"
+            if GameSystem.isArcadeBios(url) {
+                if GameSystem.installArcadeBios(url) {
+                    result.bios += 1
+                } else {
+                    result.skipped.append(url.lastPathComponent)
+                }
+                continue
+            }
             if isSave {
                 let name = url.deletingPathExtension().lastPathComponent + ".srm"
                 destination = Paths.saves.appendingPathComponent(name)
