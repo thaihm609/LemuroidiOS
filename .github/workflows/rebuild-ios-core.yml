@@ -31,7 +31,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15  # Apple silicon: the Intel runners were not picked up
     steps:
       - uses: actions/checkout@v4
       - name: Select latest Xcode
