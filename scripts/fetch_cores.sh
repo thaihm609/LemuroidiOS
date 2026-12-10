@@ -113,8 +113,12 @@ else
   echo "::warning::No arcade core on the buildbot (tried: $ARCADE_CANDIDATES)"
 fi
 
-# Neo Geo .neo files (TerraOnion format): Geolith. Optional too.
-if pack geolith; then
+# Neo Geo .neo files (TerraOnion format): Geolith, built from the same commit as the Android one
+# (release cores-2026.12.08) so save states move between the apps; the buildbot as a fallback.
+if curl -fsSL --retry 3 -o "$TMP/geolith.zip" "https://github.com/$REPO/releases/download/cores-2026.12.08/geolith_libretro.framework.zip"; then
+  unzip -o -q "$TMP/geolith.zip" -d "$OUT"
+  echo "::notice::Neo Geo (.neo) core: geolith (same commit as Android)"
+elif pack geolith; then
   echo "::notice::Neo Geo (.neo) core: geolith"
 else
   echo "::warning::Geolith is not on the buildbot: .neo games report the missing core"
