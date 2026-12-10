@@ -449,6 +449,9 @@ static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, un
 // ---------------------------------------------------------------------------------------------
 // Environment
 
+// Last error the core logged: shown when loading a game fails ("Failed to load bios at: …").
+static char core_error[256] = "";
+
 static void log_cb(enum retro_log_level level, const char *fmt, ...) {
     if (level < RETRO_LOG_WARN) return;
     va_list args;
@@ -456,6 +459,13 @@ static void log_cb(enum retro_log_level level, const char *fmt, ...) {
     fprintf(stderr, "[core] ");
     vfprintf(stderr, fmt, args);
     va_end(args);
+    if (level >= RETRO_LOG_ERROR) {
+        va_start(args, fmt);
+        vsnprintf(core_error, sizeof(core_error), fmt, args);
+        va_end(args);
+        size_t n = strlen(core_error);
+        while (n > 0 && (core_error[n - 1] == '\n' || core_error[n - 1] == ' ')) core_error[--n] = '\0';
+    }
 }
 
 static bool environment_cb(unsigned cmd, void *data) {
@@ -635,8 +645,10 @@ bool lr_game_load(const char *rom_path, const char *sys_dir, const char *sav_dir
         game.size = size;
     }
 
+    core_error[0] = '\0';
     if (!core.load_game(&game)) {
-        set_error("The core could not load this game");
+        if (core_error[0]) set_error("The core could not load this game: %s", core_error);
+        else set_error("The core could not load this game");
         return false;
     }
     game_loaded = true;

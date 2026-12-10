@@ -57,6 +57,7 @@ final class EmulatorSession: ObservableObject {
             throw EmulatorError.coreMissing(game.system.coreName)
         }
         Paths.ensure()
+        if game.system == .neoGeo { try Self.checkNeoGeoBios() }
         let romURL = try Self.prepareROM(game)
 
         guard lr_core_load(coreURL.path) else {
@@ -171,6 +172,24 @@ final class EmulatorSession: ObservableObject {
         try? fm.removeItem(at: link)
         try fm.createSymbolicLink(at: link, withDestinationURL: source)
         return link
+    }
+
+    /// Geolith only says "could not load" without its BIOS: name the missing file instead.
+    /// MVS and Universe BIOS modes read neogeo.zip, AES mode aes.zip, from system/.
+    private static func checkNeoGeoBios() throws {
+        let mode = CoreOptionsStore.values(core: GameSystem.neoGeo.coreName)["geolith_system_type"]
+            ?? GameSystem.neoGeo.defaultCoreOptions["geolith_system_type"] ?? "mvs"
+        let name = mode == "aes" ? "aes.zip" : "neogeo.zip"
+        let fm = FileManager.default
+        let target = Paths.system.appendingPathComponent(name)
+        if fm.fileExists(atPath: target.path) { return }
+        // Installed for FBNeo by an earlier version: copy it to where Geolith looks.
+        let fbneo = GameSystem.arcadeBiosFolder.appendingPathComponent(name)
+        if fm.fileExists(atPath: fbneo.path), (try? fm.copyItem(at: fbneo, to: target)) != nil { return }
+        throw EmulatorError.failed(
+            "Thiếu BIOS \(name). Chép file \(name) vào thư mục game rồi mở lại thư viện, "
+                + "hoặc thêm nó bằng nút nhập file. Nên dùng \(name) của bộ MAME bản mới."
+        )
     }
 
     /// Sends the enabled cheats to the core (all of them again: libretro has no "remove one").
