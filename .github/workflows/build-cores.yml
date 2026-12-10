@@ -77,21 +77,50 @@ jobs:
           name: android-${{ matrix.core }}
           path: out/*
 
-  publish:
-    needs: [ios, android]
+  # Android and iOS are published separately: macOS runners can wait in a queue for a long time.
+  publish-android:
+    needs: [android]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: android-*
           merge-multiple: true
           path: cores
       - name: List
         run: |
           ls -l cores
-          cat cores/*.commit > cores/COMMITS.txt
-          cat cores/COMMITS.txt
-      - name: Publish the cores
+          cat cores/*.commit > cores/COMMITS-android.txt
+          cat cores/COMMITS-android.txt
+      - name: Publish the Android cores
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.CORES_TAG }}
+          name: Cores ${{ env.CORES_TAG }} (iOS + Android, same commits)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            cores/android-*.so
+            cores/COMMITS-android.txt
+
+  publish-ios:
+    needs: [ios]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ios-*
+          merge-multiple: true
+          path: cores
+      - name: List
+        run: |
+          ls -l cores
+          cat cores/*.commit > cores/COMMITS-ios.txt
+          cat cores/COMMITS-ios.txt
+      - name: Publish the iOS cores
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.CORES_TAG }}
@@ -101,5 +130,4 @@ jobs:
           overwrite_files: true
           files: |
             cores/*.framework.zip
-            cores/android-*.so
-            cores/COMMITS.txt
+            cores/COMMITS-ios.txt
