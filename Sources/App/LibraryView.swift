@@ -149,6 +149,7 @@ struct LibraryView: View {
         case .importFiles:
             DocumentPicker(types: [.item], multiple: true, asCopy: true) { urls in
                 let summary = library.importFiles(urls)
+                summary.savedGames.forEach { sync.syncGame($0) }
                 var lines = ["Đã thêm \(summary.roms) game, \(summary.saves) file save."]
                 if !summary.skipped.isEmpty {
                     lines.append("Bỏ qua: " + summary.skipped.joined(separator: ", "))
@@ -161,8 +162,9 @@ struct LibraryView: View {
                 guard let url = urls.first else { return }
                 do {
                     try SaveTransfer.importSave(url, for: game)
-                    importMessage = "Đã nhập save cho \(game.title). Save cũ (nếu có) được giữ trong thư mục backups."
+                    importMessage = "Đã nhập save cho \(game.title). Lần mở tới game chạy từ save này (không tiếp tục từ bản tự lưu cũ). Save và bản tự lưu cũ được giữ trong thư mục backups."
                     library.refresh()
+                    sync.syncGame(game)
                 } catch {
                     importMessage = "Không nhập được save: \(error.localizedDescription)"
                 }

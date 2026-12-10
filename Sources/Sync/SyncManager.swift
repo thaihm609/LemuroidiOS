@@ -121,6 +121,8 @@ final class SyncManager: ObservableObject {
             for _ in 0..<50 where PlayingGameFiles.shared.contains(game.saveURL) {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
+            // An auto state set aside by an imported save must go from the cloud before this sync.
+            await SaveNameMigration.deletePendingFromCloud(active)
             var failed: String?
             var total = SyncStats()
             for provider in active {

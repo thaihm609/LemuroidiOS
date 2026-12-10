@@ -50,6 +50,14 @@ enum SaveNameMigration {
         }
     }
 
+    /// Queues a file to be removed from every account at the next sync (also used when an imported
+    /// save sets the old auto state aside).
+    static func queueCloudDelete(folder: String, path: String) {
+        var pending = Set(UserDefaults.standard.stringArray(forKey: pendingKey) ?? [])
+        pending.insert("\(folder)|\(path)")
+        UserDefaults.standard.set(Array(pending), forKey: pendingKey)
+    }
+
     /// Deletes the old names from every account. Kept for the next sync when the cloud cannot be reached.
     static func deletePendingFromCloud(_ providers: [CloudProvider]) async {
         let pending = UserDefaults.standard.stringArray(forKey: pendingKey) ?? []

@@ -130,6 +130,8 @@ final class LibraryStore: ObservableObject {
         var roms = 0
         var saves = 0
         var skipped: [String] = []
+        /// Games whose save was replaced: sync them so the new save reaches the cloud.
+        var savedGames: [Game] = []
     }
 
     /// Copies picked files: ROMs (and zipped ROMs) go to roms/, battery saves (.srm/.sav) go to saves/ as .srm.
@@ -160,6 +162,12 @@ final class LibraryStore: ObservableObject {
                 }
                 try fm.copyItem(at: url, to: destination)
                 if isSave {
+                    // Newest now, or the next sync would bring the older cloud copy back.
+                    LocalFiles.setModified(destination, Date())
+                    for game in games where game.saveURL.standardizedFileURL == destination.standardizedFileURL {
+                        SaveTransfer.setAsideAutoState(for: game)
+                        result.savedGames.append(game)
+                    }
                     result.saves += 1
                 } else {
                     result.roms += 1

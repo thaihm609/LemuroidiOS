@@ -43,6 +43,24 @@ enum SaveTransfer {
         }
         // Now = newest, so the next sync uploads it instead of bringing the old cloud copy back.
         try LocalFiles.write(data, to: game.saveURL, modified: Date())
+        setAsideAutoState(for: game)
+    }
+
+    /// The game resumes from its auto state ("Tự lưu khi thoát game") when it starts, which would hide
+    /// an imported save. Moves that state to backups/ and removes it from the cloud at the next sync,
+    /// so the game starts from the imported save. Saved state slots are not touched.
+    static func setAsideAutoState(for game: Game) {
+        let fm = FileManager.default
+        let state = game.stateURL(slot: Game.autoSlot)
+        let folder = backups.appendingPathComponent("tự lưu trước khi nhập save \(timestamp())", isDirectory: true)
+        for url in [state, URL(fileURLWithPath: state.path + ".metadata")] {
+            SaveNameMigration.queueCloudDelete(folder: "states", path: "\(game.system.stateFolder)/\(url.lastPathComponent)")
+            guard fm.fileExists(atPath: url.path) else { continue }
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            if (try? fm.moveItem(at: url, to: folder.appendingPathComponent(url.lastPathComponent))) == nil {
+                try? fm.removeItem(at: url)
+            }
+        }
     }
 
     // MARK: Everything
