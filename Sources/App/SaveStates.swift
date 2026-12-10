@@ -1,8 +1,9 @@
+import Compression
 import Foundation
 import UIKit
 
 /// Save state files in the same format as Lemuroid Android:
-/// - the state itself: gzip-compressed on Android, raw here (Android reads both);
+/// - the state itself, gzip-compressed (raw states from earlier versions are still read);
 /// - "<state>.metadata": JSON {diskIndex, version}; Android refuses a state whose version differs
 ///   from its core's (melonDS: 2, the others: 0, written as "{}");
 /// - a JPEG screenshot per slot in state-previews.
@@ -23,6 +24,15 @@ enum SaveStates {
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
+    }
+
+    /// Rewrites the raw state the core just wrote as gzip, like Android. States shrink a lot (often
+    /// 3–10×), so syncs are faster. Left raw if compression fails; both forms are read.
+    static func compress(_ url: URL) {
+        guard let raw = try? Data(contentsOf: url), !raw.isEmpty, !isGzip(raw),
+              let packed = gzip(raw), packed.count < raw.count
+        else { return }
+        try? packed.write(to: url, options: .atomic)
     }
 
     static func writeMetadata(for stateURL: URL, version: Int) {
@@ -61,6 +71,30 @@ enum SaveStates {
 
     private static func isGzip(_ data: Data) -> Bool {
         data.count >= 18 && data[data.startIndex] == 0x1f && data[data.startIndex + 1] == 0x8b
+    }
+
+    /// Single-member gzip with no name and no extra fields, as GZIPOutputStream writes it.
+    private static func gzip(_ data: Data) -> Data? {
+        let capacity = data.count + data.count / 10 + 1024
+        var deflated = Data(count: capacity)
+        let written = deflated.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) -> Int in
+            data.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int in
+                guard let dstBase = dst.bindMemory(to: UInt8.self).baseAddress,
+                      let srcBase = src.bindMemory(to: UInt8.self).baseAddress
+                else { return 0 }
+                // COMPRESSION_ZLIB writes raw deflate (RFC 1951), which is what gzip wraps.
+                return compression_encode_buffer(dstBase, capacity, srcBase, data.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard written > 0 else { return nil }
+        var out = Data([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff])  // deflate, no flags, no time, unknown OS
+        out.append(deflated.prefix(written))
+        let crc = CRC32.of(data)
+        let size = UInt32(truncatingIfNeeded: data.count)
+        for value in [crc, size] {
+            out.append(contentsOf: [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: value >> $0) })
+        }
+        return out
     }
 
     /// Single-member gzip (what java.util.zip.GZIPOutputStream writes).

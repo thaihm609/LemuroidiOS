@@ -162,7 +162,7 @@ struct LibraryView: View {
                 guard let url = urls.first else { return }
                 do {
                     try SaveTransfer.importSave(url, for: game)
-                    importMessage = "Đã nhập save cho \(game.title). Lần mở tới game chạy từ save này (không tiếp tục từ bản tự lưu cũ). Save và bản tự lưu cũ được giữ trong thư mục backups."
+                    importMessage = "Đã nhập save cho \(game.title). Lần mở tới game chạy từ save này (không tiếp tục từ bản tự lưu cũ)."
                     library.refresh()
                     sync.syncGame(game)
                 } catch {
@@ -179,7 +179,7 @@ struct LibraryView: View {
     private func exportSave(_ game: Game) {
         let files = SaveTransfer.exportFiles(for: game)
         if files.isEmpty {
-            importMessage = "\(game.title) chưa có file save hay save state nào."
+            importMessage = "\(game.title) chưa có file save."
         } else {
             activeSheet = .share(files)
         }
@@ -459,7 +459,7 @@ struct LibraryView: View {
         Button {
             exportSave(game)
         } label: {
-            Label("Xuất save và save state", systemImage: "square.and.arrow.up")
+            Label("Xuất file save", systemImage: "square.and.arrow.up")
         }
         Divider()
         Button(role: .destructive) {

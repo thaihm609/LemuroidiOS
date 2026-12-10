@@ -76,7 +76,7 @@ struct SettingsView: View {
 
                 Section(
                     header: Text("Sao lưu save"),
-                    footer: Text("Một file .zip gồm saves, states và state-previews, cùng cấu trúc với Lemuroid Android. Khi khôi phục, file đang có trên máy được giữ lại trong thư mục backups.")
+                    footer: Text("Một file .zip gồm saves, states và state-previews, cùng cấu trúc với Lemuroid Android.")
                 ) {
                     Button("Xuất toàn bộ save (.zip)") {
                         do {
@@ -122,7 +122,7 @@ struct SettingsView: View {
                 }
 
                 Section(header: Text("Thư mục")) {
-                    Text("App Tệp → Trên iPhone → Lemuroid: roms (game), saves (.srm), states và state-previews (save state), system (BIOS), backups (save cũ trước khi nhập hoặc khôi phục).")
+                    Text("App Tệp → Trên iPhone → Lemuroid: roms (game), saves (.srm), states và state-previews (save state), system (BIOS).")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }

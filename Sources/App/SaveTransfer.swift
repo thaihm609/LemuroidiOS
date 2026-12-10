@@ -16,50 +16,31 @@ enum SaveTransfer {
 
     // MARK: One game
 
-    /// Files to share for one game: its battery save and its save states (with screenshots).
+    /// Files to share for one game: its battery save only (save states depend on the core version).
     static func exportFiles(for game: Game) -> [URL] {
-        var files: [URL] = []
-        if SaveStates.exists(game.saveURL) { files.append(game.saveURL) }
-        for slot in [Game.autoSlot] + Array(Game.stateSlots) {
-            let state = game.stateURL(slot: slot)
-            if SaveStates.exists(state) { files.append(state) }
-        }
-        return files
+        SaveStates.exists(game.saveURL) ? [game.saveURL] : []
     }
 
     /// Copies `source` (.srm / .sav from another device or emulator) over the game's save.
-    /// The current save, if any, is kept in backups/ first.
     static func importSave(_ source: URL, for game: Game) throws {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: source)
         guard !data.isEmpty else { throw TransferError.empty }
         Paths.ensure()
-        let fm = FileManager.default
-        if fm.fileExists(atPath: game.saveURL.path) {
-            try fm.createDirectory(at: backups, withIntermediateDirectories: true)
-            let copy = backups.appendingPathComponent("\(game.title) \(timestamp()).srm")
-            try? fm.copyItem(at: game.saveURL, to: copy)
-        }
         // Now = newest, so the next sync uploads it instead of bringing the old cloud copy back.
         try LocalFiles.write(data, to: game.saveURL, modified: Date())
         setAsideAutoState(for: game)
     }
 
     /// The game resumes from its auto state ("Tự lưu khi thoát game") when it starts, which would hide
-    /// an imported save. Moves that state to backups/ and removes it from the cloud at the next sync,
-    /// so the game starts from the imported save. Saved state slots are not touched.
+    /// an imported save. Deletes that state here and from the cloud at the next sync, so the game
+    /// starts from the imported save. Saved state slots are not touched.
     static func setAsideAutoState(for game: Game) {
-        let fm = FileManager.default
         let state = game.stateURL(slot: Game.autoSlot)
-        let folder = backups.appendingPathComponent("tự lưu trước khi nhập save \(timestamp())", isDirectory: true)
         for url in [state, URL(fileURLWithPath: state.path + ".metadata")] {
             SaveNameMigration.queueCloudDelete(folder: "states", path: "\(game.system.stateFolder)/\(url.lastPathComponent)")
-            guard fm.fileExists(atPath: url.path) else { continue }
-            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            if (try? fm.moveItem(at: url, to: folder.appendingPathComponent(url.lastPathComponent))) == nil {
-                try? fm.removeItem(at: url)
-            }
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -82,15 +63,14 @@ enum SaveTransfer {
         return url
     }
 
-    /// Restores a backup zip (from this app or with the same folders). Files in it replace local ones;
-    /// replaced files are kept in backups/. Returns the number of files restored.
+    /// Restores a backup zip (from this app or with the same folders). Files in it replace local ones.
+    /// Returns the number of files restored.
     static func restoreBackup(_ source: URL) throws -> Int {
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let archive = try ZipArchive(url: source)
         Paths.ensure()
         let fm = FileManager.default
-        let keep = backups.appendingPathComponent("before restore \(timestamp())", isDirectory: true)
         var restored = 0
         for entry in archive.entries where !entry.name.hasSuffix("/") {
             // Only the known folders, and never a path that climbs out of them.
@@ -100,11 +80,6 @@ enum SaveTransfer {
             else { continue }
             let relative = parts.dropFirst().joined(separator: "/")
             let destination = folder.url.appendingPathComponent(relative)
-            if fm.fileExists(atPath: destination.path) {
-                let copy = keep.appendingPathComponent(entry.name)
-                try? fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? fm.copyItem(at: destination, to: copy)
-            }
             try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try archive.extract(entry.name, to: destination)
             LocalFiles.setModified(destination, Date())
@@ -211,7 +186,7 @@ struct ZipWriter {
     }
 }
 
-private enum CRC32 {
+enum CRC32 {
     private static let table: [UInt32] = (0..<256).map { n -> UInt32 in
         var c = UInt32(n)
         for _ in 0..<8 { c = (c & 1) != 0 ? 0xEDB8_8320 ^ (c >> 1) : c >> 1 }

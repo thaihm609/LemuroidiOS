@@ -234,6 +234,7 @@ final class EmulatorSession: ObservableObject {
         let url = game.stateURL(slot: slot)
         SaveStates.prepareFolder(for: url)
         guard lr_save_state(url.path) else { return false }
+        SaveStates.compress(url)
         SaveStates.writeMetadata(for: url, version: game.system.statesVersion)
         return true
     }
