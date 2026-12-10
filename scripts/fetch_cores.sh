@@ -113,4 +113,11 @@ else
   echo "::warning::No arcade core on the buildbot (tried: $ARCADE_CANDIDATES)"
 fi
 
+# Neo Geo .neo files (TerraOnion format): Geolith. Optional too.
+if pack geolith; then
+  echo "::notice::Neo Geo (.neo) core: geolith"
+else
+  echo "::warning::Geolith is not on the buildbot: .neo games report the missing core"
+fi
+
 rm -rf "$TMP"

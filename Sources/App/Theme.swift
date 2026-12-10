@@ -20,6 +20,7 @@ extension GameSystem {
         case .masterSystem: return "SMS"
         case .gameGear: return "GG"
         case .arcade: return "ARC"
+        case .neoGeo: return "NEO"
         }
     }
 
@@ -35,6 +36,7 @@ extension GameSystem {
         case .masterSystem: return [Color(red: 0.95, green: 0.35, blue: 0.20), Color(red: 0.45, green: 0.10, blue: 0.08)]
         case .gameGear: return [Color(red: 0.98, green: 0.62, blue: 0.18), Color(red: 0.55, green: 0.25, blue: 0.05)]
         case .arcade: return [Color(red: 0.95, green: 0.25, blue: 0.60), Color(red: 0.40, green: 0.06, blue: 0.30)]
+        case .neoGeo: return [Color(red: 0.95, green: 0.75, blue: 0.20), Color(red: 0.45, green: 0.30, blue: 0.05)]
         }
     }
 

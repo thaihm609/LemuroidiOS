@@ -27,7 +27,7 @@ enum Paths {
 }
 
 enum GameSystem: String, CaseIterable, Identifiable {
-    case nes, snes, gb, gbc, gba, nds, genesis, masterSystem, gameGear, arcade
+    case nes, snes, gb, gbc, gba, nds, genesis, masterSystem, gameGear, arcade, neoGeo
 
     var id: String { rawValue }
 
@@ -43,6 +43,7 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .masterSystem: return "Sega Master System"
         case .gameGear: return "Sega Game Gear"
         case .arcade: return "Arcade (FBNeo)"
+        case .neoGeo: return "Neo Geo (.neo)"
         }
     }
 
@@ -58,6 +59,8 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .genesis, .masterSystem, .gameGear: return "genesis_plus_gx_libretro"
         // FinalBurn Neo like Lemuroid Android; MAME 2003-Plus when the build could only bundle that one.
         case .arcade: return Self.bundledCore(["fbneo_libretro", "mame2003_plus_libretro"])
+        // Geolith plays TerraOnion .neo files (decrypted Neo Geo carts), which FBNeo cannot read.
+        case .neoGeo: return "geolith_libretro"
         }
     }
 
@@ -78,6 +81,7 @@ enum GameSystem: String, CaseIterable, Identifiable {
         case .masterSystem: return ["sms"]
         case .gameGear: return ["gg"]
         case .arcade: return []  // zip sets, recognised by detectGame
+        case .neoGeo: return ["neo"]
         }
     }
 
@@ -86,15 +90,17 @@ enum GameSystem: String, CaseIterable, Identifiable {
         switch self {
         case .snes, .nds, .arcade: return [("Y", .y), ("X", .x), ("B", .b), ("A", .a)]
         case .genesis: return [("A", .y), ("B", .b), ("C", .a)]
+        // Geolith: A = libretro B, B = A, C = Y, D = X. Diamond order: left, top, bottom, right.
+        case .neoGeo: return [("A", .b), ("C", .y), ("B", .a), ("D", .x)]
         case .masterSystem, .gameGear: return [("1", .b), ("2", .a)]
         default: return [("B", .b), ("A", .a)]
         }
     }
 
-    var hasShoulders: Bool { self == .snes || self == .gba || self == .nds || self == .arcade }
+    var hasShoulders: Bool { self == .snes || self == .gba || self == .nds || self == .arcade || self == .neoGeo }
 
     /// Label of the Select key (arcade games use it to insert a coin).
-    var selectLabel: String { self == .arcade ? "COIN" : "SELECT" }
+    var selectLabel: String { self == .arcade || self == .neoGeo ? "COIN" : "SELECT" }
 
     /// The lower screen takes touches (sent to the core as a libretro pointer).
     var hasTouchScreen: Bool { self == .nds }
@@ -112,6 +118,9 @@ enum GameSystem: String, CaseIterable, Identifiable {
                 "melonds_threaded_renderer": "enabled",
                 "melonds_jit_enable": "disabled",  // no JIT for apps on iOS
             ]
+        case "geolith_libretro":
+            // MVS mode reads neogeo.zip, the BIOS most people have (AES mode needs aes.zip).
+            return ["geolith_system_type": "mvs"]
         case "desmume_libretro":
             return [
                 "desmume_pointer_type": "touch",
@@ -151,7 +160,7 @@ enum GameSystem: String, CaseIterable, Identifiable {
     private static let arcadeFolderHints = ["arcade", "fbneo", "fba", "mame", "neogeo", "cps1", "cps2", "cps3"]
     /// BIOS / device sets the arcade core reads itself: not games.
     private static let arcadeBiosSets: Set<String> = [
-        "neogeo", "pgm", "skns", "decocass", "isgsm", "nmk004", "ym2608", "cchip", "bubsys",
+        "neogeo", "aes", "pgm", "skns", "decocass", "isgsm", "nmk004", "ym2608", "cchip", "bubsys",
         "namcoc69", "namcoc70", "namcoc75", "midssio", "qsound", "hiscore", "coleco", "msx", "spectrum",
     ]
     /// Files that never belong to a ROM set (a zip of saves or pictures is not a game).
@@ -179,10 +188,19 @@ enum GameSystem: String, CaseIterable, Identifiable {
             ((try? fm.attributesOfItem(atPath: u.path))?[.size] as? NSNumber)?.int64Value ?? -1
         }
         guard let source = try? CloudFiles.download(url), size(source) > 0 else { return false }
-        if size(source) == size(destination) { return true }
-        try? fm.createDirectory(at: arcadeBiosFolder, withIntermediateDirectories: true)
-        try? fm.removeItem(at: destination)
-        return (try? fm.copyItem(at: source, to: destination)) != nil
+        // Geolith (.neo games) reads neogeo.zip / aes.zip from system/ itself.
+        let name = url.lastPathComponent.lowercased()
+        var destinations = [destination]
+        if name == "neogeo.zip" || name == "aes.zip" {
+            destinations.append(Paths.system.appendingPathComponent(name))
+        }
+        var ok = true
+        for target in destinations where size(source) != size(target) {
+            try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? fm.removeItem(at: target)
+            if (try? fm.copyItem(at: source, to: target)) == nil { ok = false }
+        }
+        return ok
     }
 
     /// Like detect, but also looks inside .zip files. A zip with one console ROM plays that ROM;
@@ -199,6 +217,12 @@ enum GameSystem: String, CaseIterable, Identifiable {
         if arcadeBiosSets.contains(setName) { return nil }
         let folders = url.deletingLastPathComponent().pathComponents.map { $0.lowercased() }
         if folders.contains(where: { folder in arcadeFolderHints.contains { folder.contains($0) } }) {
+            // A zipped .neo file is a Neo Geo game for Geolith, not an arcade set.
+            if let archive = try? ZipArchive(url: url),
+               let neo = archive.entries.first(where: { $0.name.lowercased().hasSuffix(".neo") }) {
+                let dominant = archive.fileSize > 0 && Double(neo.compressedSize) / Double(archive.fileSize) > 0.9
+                return (.neoGeo, neo.name, dominant)
+            }
             return (.arcade, nil, false)
         }
 
