@@ -5,6 +5,8 @@ import UIKit
 struct EmulatorView: UIViewRepresentable {
     var aspect: CGFloat
     var smooth: Bool
+    /// Touches on the picture go to the core as a libretro pointer (Nintendo DS lower screen).
+    var touchScreen = false
 
     func makeUIView(context: Context) -> EmulatorUIView {
         EmulatorUIView(frame: .zero)
@@ -13,6 +15,7 @@ struct EmulatorView: UIViewRepresentable {
     func updateUIView(_ view: EmulatorUIView, context: Context) {
         view.aspect = aspect
         view.smooth = smooth
+        view.isUserInteractionEnabled = touchScreen
     }
 }
 
@@ -81,6 +84,36 @@ final class EmulatorUIView: UIView {
             height: height.rounded()
         )
         CATransaction.commit()
+    }
+
+    // MARK: Touch screen
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        sendPointer(touches.first, pressed: true)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        sendPointer(touches.first, pressed: true)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        sendPointer(touches.first, pressed: false)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        sendPointer(touches.first, pressed: false)
+    }
+
+    /// Maps the touch to -0x7fff..0x7fff over the displayed frame; the core picks the screen it hits.
+    private func sendPointer(_ touch: UITouch?, pressed: Bool) {
+        guard let touch else { return }
+        let frame = imageLayer.frame
+        guard frame.width > 0, frame.height > 0 else { return }
+        let point = touch.location(in: self)
+        let nx = min(max((point.x - frame.minX) / frame.width, 0), 1) * 2 - 1
+        let ny = min(max((point.y - frame.minY) / frame.height, 0), 1) * 2 - 1
+        let inside = frame.contains(point)
+        lr_set_pointer(Int16(nx * 0x7fff), Int16(ny * 0x7fff), pressed && inside)
     }
 
     @objc private func tick() {

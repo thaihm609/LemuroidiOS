@@ -33,6 +33,9 @@ void lr_stop(void);
 /// RetroPad bitmask for player 1 (bit n = RETRO_DEVICE_ID_JOYPAD n).
 void lr_set_buttons(uint16_t mask);
 
+/// Touch screen position in libretro pointer units (-0x7fff..0x7fff across the frame).
+void lr_set_pointer(int16_t x, int16_t y, bool pressed);
+
 /// Copies the latest frame (XRGB8888, 0x00RRGGBB) when `capacity` (in pixels) is large enough.
 /// Always reports the frame size. Returns the frame sequence number (0 = no frame yet).
 uint64_t lr_copy_frame(uint32_t *dst, size_t capacity, unsigned *width, unsigned *height);
@@ -54,6 +57,15 @@ bool lr_load_sram(const char *path);
 bool lr_save_sram(const char *path);
 bool lr_save_state(const char *path);
 bool lr_load_state(const char *path);
+/// Loads a state already read into memory (e.g. a gzip state from Lemuroid Android, uncompressed).
+bool lr_load_state_data(const void *data, size_t size);
 void lr_reset(void);
+
+/// Cheats (Game Genie, Action Replay, GameShark… as the core understands them).
+bool lr_cheats_supported(void);
+void lr_cheat_reset(void);
+/// Speed while fast-forwarding, in percent of normal speed (150 = 1.5×).
+void lr_set_fast_forward_speed(int percent);
+void lr_cheat_set(unsigned index, bool enabled, const char *code);
 
 #endif

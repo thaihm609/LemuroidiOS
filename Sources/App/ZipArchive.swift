@@ -29,6 +29,7 @@ struct ZipArchive {
 
     let entries: [Entry]
     private let data: Data
+    var fileSize: Int { data.count }
 
     init(url: URL) throws {
         data = try Data(contentsOf: url, options: .alwaysMapped)
@@ -100,7 +101,7 @@ struct ZipArchive {
     }
 
     /// Raw DEFLATE (Apple's COMPRESSION_ZLIB has no zlib header, which matches zip entries).
-    private static func inflate(_ input: Data, size: Int) throws -> Data {
+    static func inflate(_ input: Data, size: Int) throws -> Data {
         guard size > 0 else { return Data() }
         guard !input.isEmpty else { throw ZipError.corrupt }
         var output = Data(count: size)

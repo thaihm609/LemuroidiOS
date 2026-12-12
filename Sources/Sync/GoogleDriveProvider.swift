@@ -242,6 +242,18 @@ final class GoogleDriveProvider: CloudProvider {
         try check(data, response, "upload")
     }
 
+    func delete(remoteFolder: String, paths: [String]) async throws {
+        let remote = try await list(folderID: try await folderID(remoteFolder))
+        for path in paths {
+            guard let item = remote[path], let url = URL(string: api + "/files/\(item.id)") else { continue }
+            var request = URLRequest(url: url)
+            request.httpMethod = "DELETE"
+            let (data, response) = try await send(request)
+            if response.statusCode == 404 { continue }
+            try check(data, response, "delete")
+        }
+    }
+
     private func download(_ item: RemoteItem, to destination: URL) async throws {
         guard item.size > 0 else { return }
         guard let url = makeURL(api + "/files/\(item.id)", ["alt": "media"]) else {
@@ -249,7 +261,7 @@ final class GoogleDriveProvider: CloudProvider {
         }
         let (data, response) = try await send(URLRequest(url: url))
         try check(data, response, "download")
-        try LocalFiles.write(
+        try LocalFiles.writeDownloaded(
             data,
             to: destination,
             modified: Date(timeIntervalSince1970: TimeInterval(item.modifiedMillis) / 1000)
@@ -263,21 +275,31 @@ final class GoogleDriveProvider: CloudProvider {
 
     // MARK: Sync
 
-    func sync(localFolder: URL, remoteFolder: String, direction: SyncDirection) async throws -> SyncStats {
+    /// Files sit flat in one Drive folder, so only "saves" is synced here.
+    let syncsStates = false
+
+    func sync(
+        localFolder: URL,
+        remoteFolder: String,
+        direction: SyncDirection,
+        include: ((String) -> Bool)?
+    ) async throws -> SyncStats {
         let folder = try await folderID(remoteFolder)
         let remote = try await list(folderID: folder)
         let local = LocalFiles.list(localFolder)
         var stats = SyncStats()
 
-        for path in Set(remote.keys).union(local.keys).sorted() {
+        for path in Set(remote.keys).union(local.keys).sorted() where include?(path) ?? true {
             do {
                 switch (remote[path], local[path]) {
                 case let (remoteItem?, nil):
                     try await download(remoteItem, to: localFolder.appendingPathComponent(path))
                     stats.downloaded += 1
+                    stats.log.append("↓ \(remoteFolder)/\(path)")
                 case let (nil, localFile?):
                     try await create(folderID: folder, path: path, file: localFile)
                     stats.uploaded += 1
+                    stats.log.append("↑ \(remoteFolder)/\(path)")
                 case let (remoteItem?, localFile?):
                     let localMillis = localFile.modifiedMillis
                     if localMillis == remoteItem.modifiedMillis { continue }
@@ -288,9 +310,11 @@ final class GoogleDriveProvider: CloudProvider {
                     if direction.shouldUpload(local: localMillis, remote: remoteItem.modifiedMillis) {
                         try await update(remoteItem, file: localFile)
                         stats.uploaded += 1
+                        stats.log.append("↑ \(remoteFolder)/\(path)")
                     } else if direction != .newest || remoteItem.modifiedMillis > localMillis {
                         try await download(remoteItem, to: localFile.url)
                         stats.downloaded += 1
+                        stats.log.append("↓ \(remoteFolder)/\(path)")
                     }
                 case (nil, nil):
                     break

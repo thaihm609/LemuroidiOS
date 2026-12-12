@@ -1,0 +1,50 @@
+name: Rebuild one iOS core
+
+# Rebuilds a single iOS core at a given commit and replaces it in a release, for example to make
+# an iOS core match the commit of the Android core it shares save states with.
+
+on:
+  workflow_dispatch:
+    inputs:
+      core: { description: "Core name (fbneo, mgba, ...)", required: true }
+      repo: { description: "GitHub repo of the core", required: true }
+      ref: { description: "Commit, tag or before:YYYY-MM-DD", required: true }
+      dir: { description: "Build folder inside the repo", required: true, default: "." }
+      cmd: { description: "Build command", required: true }
+      tag: { description: "Release to update", required: true, default: "cores-android" }
+
+  # A push of this file rebuilds the default below (FBNeo at the LemuroidCores 1.17.0 commit).
+  push:
+    paths:
+      - .github/workflows/rebuild-ios-core.yml
+
+env:
+  CORE: ${{ inputs.core || 'fbneo' }}
+  REPO: ${{ inputs.repo || 'libretro/FBNeo' }}
+  REF: ${{ inputs.ref || '56ab07bab' }}
+  DIR: ${{ inputs.dir || 'src/burner/libretro' }}
+  CMD: ${{ inputs.cmd || 'make platform=ios-arm64 -j4' }}
+  TAG: ${{ inputs.tag || 'cores-android' }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Build
+        run: bash scripts/build_core.sh ios "$CORE" "$REPO" "$REF" "$DIR" "$CMD"
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: out/${{ env.CORE }}_libretro.framework.zip

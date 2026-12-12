@@ -29,6 +29,7 @@ final class LibraryStore: ObservableObject {
 
     private func finishScan(_ found: [Game], id: Int) {
         guard id == scanID else { return }
+        SaveNameMigration.run(found)
         games = found
     }
 
@@ -36,16 +37,33 @@ final class LibraryStore: ObservableObject {
         var result: [Game] = []
         var seen = Set<String>()
         for source in sources {
+            if source.external {
+                // Ask the provider for the folder first so cloud folders list their files.
+                var error: NSError?
+                NSFileCoordinator(filePresenter: nil).coordinate(
+                    readingItemAt: source.url, options: [.withoutChanges], error: &error
+                ) { _ in }
+            }
             guard let enumerator = FileManager.default.enumerator(
                 at: source.url,
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
             for case let url as URL in enumerator {
-                guard seen.insert(url.standardizedFileURL.path).inserted,
-                      let found = GameSystem.detectGame(url)
+                guard seen.insert(url.standardizedFileURL.path).inserted else { continue }
+                if GameSystem.isArcadeBios(url) {
+                    GameSystem.installArcadeBios(url)
+                    continue
+                }
+                guard let found = GameSystem.detectGame(url)
                 else { continue }
-                result.append(Game(url: url, system: found.system, archiveEntry: found.entry, isExternal: source.external))
+                result.append(Game(
+                    url: url,
+                    system: found.system,
+                    archiveEntry: found.entry,
+                    isExternal: source.external,
+                    namedByEntry: found.namedByEntry
+                ))
             }
         }
         return result.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
@@ -115,7 +133,10 @@ final class LibraryStore: ObservableObject {
     struct ImportResult {
         var roms = 0
         var saves = 0
+        var bios = 0
         var skipped: [String] = []
+        /// Games whose save was replaced: sync them so the new save reaches the cloud.
+        var savedGames: [Game] = []
     }
 
     /// Copies picked files: ROMs (and zipped ROMs) go to roms/, battery saves (.srm/.sav) go to saves/ as .srm.
@@ -130,6 +151,14 @@ final class LibraryStore: ObservableObject {
             let ext = url.pathExtension.lowercased()
             let destination: URL
             let isSave = ext == "srm" || ext == "sav"
+            if GameSystem.isArcadeBios(url) {
+                if GameSystem.installArcadeBios(url) {
+                    result.bios += 1
+                } else {
+                    result.skipped.append(url.lastPathComponent)
+                }
+                continue
+            }
             if isSave {
                 let name = url.deletingPathExtension().lastPathComponent + ".srm"
                 destination = Paths.saves.appendingPathComponent(name)
@@ -146,6 +175,12 @@ final class LibraryStore: ObservableObject {
                 }
                 try fm.copyItem(at: url, to: destination)
                 if isSave {
+                    // Newest now, or the next sync would bring the older cloud copy back.
+                    LocalFiles.setModified(destination, Date())
+                    for game in games where game.saveURL.standardizedFileURL == destination.standardizedFileURL {
+                        SaveTransfer.setAsideAutoState(for: game)
+                        result.savedGames.append(game)
+                    }
                     result.saves += 1
                 } else {
                     result.roms += 1

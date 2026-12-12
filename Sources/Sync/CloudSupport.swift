@@ -55,6 +55,16 @@ struct SyncStats {
     var downloaded = 0
     var failed = 0
     var firstError: String?
+    /// "↑ saves/Game.srm", "↓ …", "✗ … (error)": what this sync did, file by file.
+    var log: [String] = []
+
+    mutating func add(_ other: SyncStats) {
+        uploaded += other.uploaded
+        downloaded += other.downloaded
+        failed += other.failed
+        if firstError == nil { firstError = other.firstError }
+        log += other.log
+    }
 }
 
 struct DeviceCodeInfo {
@@ -82,7 +92,17 @@ protocol CloudProvider: AnyObject {
     func requestDeviceCode() async throws -> DeviceCodeInfo
     func poll(_ code: DeviceCodeInfo) async -> PollResult
     func signOut()
-    func sync(localFolder: URL, remoteFolder: String, direction: SyncDirection) async throws -> SyncStats
+    /// True when the provider keeps sub folders, which states/<core>/... needs.
+    var syncsStates: Bool { get }
+    /// Syncs localFolder with remoteFolder. `include` limits the relative paths taken into account.
+    func sync(
+        localFolder: URL,
+        remoteFolder: String,
+        direction: SyncDirection,
+        include: ((String) -> Bool)?
+    ) async throws -> SyncStats
+    /// Deletes files (relative to remoteFolder) from the cloud. Files that are not there are ignored.
+    func delete(remoteFolder: String, paths: [String]) async throws
 }
 
 // MARK: - HTTP
@@ -256,6 +276,13 @@ enum LocalFiles {
         )
         try data.write(to: url, options: .atomic)
         setModified(url, modified)
+    }
+
+    /// Writes a file that came from the cloud, unless the game being played owns it: a sync that runs
+    /// during a game never replaces that game's save or states (the next sync settles them).
+    static func writeDownloaded(_ data: Data, to url: URL, modified: Date) throws {
+        guard !PlayingGameFiles.shared.contains(url) else { return }
+        try write(data, to: url, modified: modified)
     }
 
     static func setModified(_ url: URL, _ date: Date) {

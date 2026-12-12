@@ -37,6 +37,9 @@ typedef struct {
     void (*unload_game)(void);
     void *(*get_memory_data)(unsigned);
     size_t (*get_memory_size)(unsigned);
+    // Optional (every core exports them, but some ignore them).
+    void (*cheat_reset)(void);
+    void (*cheat_set)(unsigned, bool, const char *);
 } Core;
 
 static Core core;
@@ -414,10 +417,28 @@ static _Atomic uint16_t buttons = 0;
 
 void lr_set_buttons(uint16_t mask) { atomic_store(&buttons, mask); }
 
+// Touch screen (Nintendo DS): libretro pointer coordinates, -0x7fff..0x7fff over the whole frame.
+static _Atomic int16_t pointer_x = 0;
+static _Atomic int16_t pointer_y = 0;
+static _Atomic bool pointer_pressed = false;
+
+void lr_set_pointer(int16_t x, int16_t y, bool pressed) {
+    atomic_store(&pointer_x, x);
+    atomic_store(&pointer_y, y);
+    atomic_store(&pointer_pressed, pressed);
+}
+
 static void input_poll_cb(void) {}
 
 static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, unsigned id) {
-    (void)index;
+    if (port == 0 && index == 0 && (device & 0xff) == RETRO_DEVICE_POINTER) {
+        switch (id) {
+            case RETRO_DEVICE_ID_POINTER_X: return atomic_load(&pointer_x);
+            case RETRO_DEVICE_ID_POINTER_Y: return atomic_load(&pointer_y);
+            case RETRO_DEVICE_ID_POINTER_PRESSED: return atomic_load(&pointer_pressed) ? 1 : 0;
+            default: return 0;
+        }
+    }
     if (port != 0 || (device & 0xff) != RETRO_DEVICE_JOYPAD) return 0;
     uint16_t mask = atomic_load(&buttons);
     if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)mask;
@@ -428,6 +449,9 @@ static int16_t input_state_cb(unsigned port, unsigned device, unsigned index, un
 // ---------------------------------------------------------------------------------------------
 // Environment
 
+// Last error the core logged: shown when loading a game fails ("Failed to load bios at: …").
+static char core_error[256] = "";
+
 static void log_cb(enum retro_log_level level, const char *fmt, ...) {
     if (level < RETRO_LOG_WARN) return;
     va_list args;
@@ -435,6 +459,13 @@ static void log_cb(enum retro_log_level level, const char *fmt, ...) {
     fprintf(stderr, "[core] ");
     vfprintf(stderr, fmt, args);
     va_end(args);
+    if (level >= RETRO_LOG_ERROR) {
+        va_start(args, fmt);
+        vsnprintf(core_error, sizeof(core_error), fmt, args);
+        va_end(args);
+        size_t n = strlen(core_error);
+        while (n > 0 && (core_error[n - 1] == '\n' || core_error[n - 1] == ' ')) core_error[--n] = '\0';
+    }
 }
 
 static bool environment_cb(unsigned cmd, void *data) {
@@ -572,6 +603,8 @@ bool lr_core_load(const char *core_path) {
     LOAD_SYM(unload_game, "retro_unload_game");
     LOAD_SYM(get_memory_data, "retro_get_memory_data");
     LOAD_SYM(get_memory_size, "retro_get_memory_size");
+    *(void **)(&core.cheat_reset) = dlsym(core.handle, "retro_cheat_reset");
+    *(void **)(&core.cheat_set) = dlsym(core.handle, "retro_cheat_set");
     return true;
 }
 
@@ -612,8 +645,10 @@ bool lr_game_load(const char *rom_path, const char *sys_dir, const char *sav_dir
         game.size = size;
     }
 
+    core_error[0] = '\0';
     if (!core.load_game(&game)) {
-        set_error("The core could not load this game");
+        if (core_error[0]) set_error("The core could not load this game: %s", core_error);
+        else set_error("The core could not load this game");
         return false;
     }
     game_loaded = true;
@@ -645,6 +680,7 @@ static bool thread_started = false;
 static _Atomic bool running = false;
 static _Atomic bool paused = false;
 static _Atomic bool fast_forward = false;
+static _Atomic int fast_forward_percent = 200;  // speed while fast-forwarding, in % of normal
 
 static uint64_t now_ns(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 
@@ -673,12 +709,11 @@ static void *emu_loop(void *arg) {
         core.run();
         pthread_mutex_unlock(&core_mutex);
 
-        if (atomic_load(&fast_forward)) {
-            next = now_ns();
-            continue;
-        }
-
-        next += frame_ns;
+        // Fast-forward runs at a fixed multiple of normal speed (not flat out: an unthrottled loop
+        // starved the UI and audio threads and could freeze heavy games).
+        bool fast = atomic_load(&fast_forward);
+        int percent = atomic_load(&fast_forward_percent);
+        next += fast ? frame_ns * 100 / (uint64_t)(percent > 100 ? percent : 100) : frame_ns;
         uint64_t t = now_ns();
         if (next > t) {
             sleep_ns(next - t);
@@ -687,7 +722,7 @@ static void *emu_loop(void *arg) {
         }
 
         // Let audio drive the pace when the device consumes slower than we produce.
-        while (audio_ok && ring_fill() > high_water && atomic_load(&running) && !atomic_load(&paused)) {
+        while (!fast && audio_ok && ring_fill() > high_water && atomic_load(&running) && !atomic_load(&paused)) {
             sleep_ns(1000000ULL);
             next = now_ns();
         }
@@ -705,7 +740,13 @@ bool lr_start(void) {
     atomic_store(&paused, false);
     atomic_store(&fast_forward, false);
     atomic_store(&running, true);
-    if (pthread_create(&emu_thread, NULL, emu_loop, NULL) != 0) {
+    // Secondary threads get 512 KB of stack on iOS; heavier cores (melonDS, DeSmuME) need more.
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 16 * 1024 * 1024);
+    int created = pthread_create(&emu_thread, &attr, emu_loop, NULL);
+    pthread_attr_destroy(&attr);
+    if (created != 0) {
         atomic_store(&running, false);
         audio_stop();
         set_error("Cannot start emulation thread");
@@ -718,6 +759,12 @@ bool lr_start(void) {
 void lr_set_paused(bool value) { atomic_store(&paused, value); }
 
 void lr_set_fast_forward(bool value) { atomic_store(&fast_forward, value); }
+
+void lr_set_fast_forward_speed(int percent) {
+    if (percent < 110) percent = 110;
+    if (percent > 800) percent = 800;
+    atomic_store(&fast_forward_percent, percent);
+}
 
 static uint8_t *sram_last = NULL;
 static size_t sram_last_size = 0;
@@ -746,6 +793,7 @@ void lr_stop(void) {
     sram_last_size = 0;
     options_clear();
     atomic_store(&buttons, 0);
+    lr_set_pointer(0, 0, false);
 
     pthread_mutex_lock(&frame_mutex);
     frame_seq = 0;
@@ -848,6 +896,38 @@ bool lr_load_state(const char *path) {
     free(buf);
     if (!ok) set_error("Cannot load state");
     return ok;
+}
+
+bool lr_load_state_data(const void *data, size_t size) {
+    if (!game_loaded) return false;
+    if (!data || size == 0) {
+        set_error("No saved state");
+        return false;
+    }
+    pthread_mutex_lock(&core_mutex);
+    bool ok = core.unserialize(data, size);
+    pthread_mutex_unlock(&core_mutex);
+    if (!ok) set_error("Cannot load state");
+    return ok;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cheats
+
+bool lr_cheats_supported(void) { return core.cheat_reset && core.cheat_set; }
+
+void lr_cheat_reset(void) {
+    if (!game_loaded || !core.cheat_reset) return;
+    pthread_mutex_lock(&core_mutex);
+    core.cheat_reset();
+    pthread_mutex_unlock(&core_mutex);
+}
+
+void lr_cheat_set(unsigned index, bool enabled, const char *code) {
+    if (!game_loaded || !core.cheat_set || !code) return;
+    pthread_mutex_lock(&core_mutex);
+    core.cheat_set(index, enabled, code);
+    pthread_mutex_unlock(&core_mutex);
 }
 
 void lr_reset(void) {

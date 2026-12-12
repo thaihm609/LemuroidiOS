@@ -1,9 +1,22 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 private struct ProviderBox: Identifiable {
     let provider: CloudProvider
     var id: String { provider.name }
+}
+
+private enum BackupSheet: Identifiable {
+    case share(URL)
+    case restore
+
+    var id: String {
+        switch self {
+        case let .share(url): return url.path
+        case .restore: return "restore"
+        }
+    }
 }
 
 private enum PendingDirection: Identifiable {
@@ -16,15 +29,19 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var sync = SyncManager.shared
     @AppStorage("smoothVideo") private var smoothVideo = false
+    @AppStorage("autoSaveState") private var autoSaveState = true
+    @AppStorage(FastForward.speedKey) private var fastForwardSpeed = FastForward.defaultSpeed
     @State private var login: ProviderBox?
     @State private var pending: PendingDirection?
+    @State private var backupSheet: BackupSheet?
+    @State private var backupStatus = ""
 
     var body: some View {
         NavigationView {
             Form {
                 Section(
                     header: Text("Đồng bộ save"),
-                    footer: Text("Đồng bộ thư mục saves (file .srm) với cùng tài khoản Lemuroid trên Android. Tự đồng bộ chạy khi mở app và khi thoát game; bản sửa sau cùng sẽ được giữ.")
+                    footer: Text("Đồng bộ save trong game (saves, file .srm) và save state (states) với cùng tài khoản Lemuroid trên Android. Google Drive chỉ đồng bộ saves. Tự đồng bộ chạy khi mở app và khi thoát game; bản sửa sau cùng sẽ được giữ.")
                 ) {
                     providerRow(sync.googleDrive)
                     providerRow(sync.oneDrive)
@@ -45,6 +62,53 @@ struct SettingsView: View {
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
+                    if !sync.log.isEmpty {
+                        NavigationLink("Chi tiết các lần đồng bộ") {
+                            List(Array(sync.log.enumerated()), id: \.offset) { _, line in
+                                Text(line)
+                                    .font(.system(.footnote, design: .monospaced))
+                                    .foregroundColor(line.hasPrefix(" ") ? .secondary : .primary)
+                            }
+                            .navigationTitle("Nhật ký đồng bộ")
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("Sao lưu save"),
+                    footer: Text("Một file .zip gồm saves, states và state-previews, cùng cấu trúc với Lemuroid Android.")
+                ) {
+                    Button("Xuất toàn bộ save (.zip)") {
+                        do {
+                            backupSheet = .share(try SaveTransfer.makeBackupZip())
+                        } catch {
+                            backupStatus = error.localizedDescription
+                        }
+                    }
+                    Button("Khôi phục từ file .zip") { backupSheet = .restore }
+                    if !backupStatus.isEmpty {
+                        Text(backupStatus)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Section(
+                    header: Text("Lưu tự động"),
+                    footer: Text("Giống Lemuroid Android: khi thoát game, app lưu một save state và lần sau mở game sẽ chơi tiếp từ đó. Muốn chơi lại từ save trong game, dùng Khởi động lại trong menu.")
+                ) {
+                    Toggle("Tự lưu và chơi tiếp", isOn: $autoSaveState)
+                }
+
+                Section(
+                    header: Text("Tăng tốc"),
+                    footer: Text("Tốc độ khi bật tăng tốc. Game nặng (DS, arcade) nên để 1,5× hoặc 2× để không bị khựng hình.")
+                ) {
+                    Picker("Tốc độ", selection: $fastForwardSpeed) {
+                        ForEach(FastForward.speeds, id: \.self) { speed in
+                            Text(FastForward.name(speed)).tag(speed)
+                        }
+                    }
                 }
 
                 Section(header: Text("Điều khiển")) {
@@ -58,9 +122,26 @@ struct SettingsView: View {
                 }
 
                 Section(header: Text("Thư mục")) {
-                    Text("App Tệp → Trên iPhone → Lemuroid: roms (game), saves (.srm), states (lưu nhanh), system (BIOS).")
+                    Text("App Tệp → Trên iPhone → Lemuroid: roms (game), saves (.srm), states và state-previews (save state), system (BIOS).")
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                }
+            }
+            .sheet(item: $backupSheet) { item in
+                switch item {
+                case let .share(url):
+                    ShareSheet(items: [url]).ignoresSafeArea()
+                case .restore:
+                    DocumentPicker(types: [.zip], asCopy: true) { urls in
+                        guard let url = urls.first else { return }
+                        do {
+                            let count = try SaveTransfer.restoreBackup(url)
+                            backupStatus = "Đã khôi phục \(count) file."
+                        } catch {
+                            backupStatus = "Không khôi phục được: \(error.localizedDescription)"
+                        }
+                    }
+                    .ignoresSafeArea()
                 }
             }
             .navigationTitle("Cài đặt")

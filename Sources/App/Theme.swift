@@ -1,11 +1,8 @@
 import SwiftUI
 
 enum Theme {
-    static let background = LinearGradient(
-        colors: [Color(red: 0.07, green: 0.08, blue: 0.16), Color(red: 0.02, green: 0.02, blue: 0.05)],
-        startPoint: .top,
-        endPoint: .bottom
-    )
+    /// Pure black: OLED pixels stay off, which saves battery.
+    static let background = Color.black
     static let accent = Color(red: 0.45, green: 0.55, blue: 1.0)
     static let card = Color.white.opacity(0.06)
 }
@@ -18,9 +15,12 @@ extension GameSystem {
         case .gb: return "GB"
         case .gbc: return "GBC"
         case .gba: return "GBA"
+        case .nds: return "NDS"
         case .genesis: return "MD"
         case .masterSystem: return "SMS"
         case .gameGear: return "GG"
+        case .arcade: return "ARC"
+        case .neoGeo: return "NEO"
         }
     }
 
@@ -31,9 +31,12 @@ extension GameSystem {
         case .gb: return [Color(red: 0.55, green: 0.70, blue: 0.25), Color(red: 0.20, green: 0.33, blue: 0.12)]
         case .gbc: return [Color(red: 0.10, green: 0.75, blue: 0.75), Color(red: 0.05, green: 0.33, blue: 0.45)]
         case .gba: return [Color(red: 0.36, green: 0.42, blue: 0.98), Color(red: 0.14, green: 0.15, blue: 0.50)]
+        case .nds: return [Color(red: 0.62, green: 0.64, blue: 0.70), Color(red: 0.22, green: 0.23, blue: 0.28)]
         case .genesis: return [Color(red: 0.25, green: 0.30, blue: 0.40), Color(red: 0.06, green: 0.07, blue: 0.12)]
         case .masterSystem: return [Color(red: 0.95, green: 0.35, blue: 0.20), Color(red: 0.45, green: 0.10, blue: 0.08)]
         case .gameGear: return [Color(red: 0.98, green: 0.62, blue: 0.18), Color(red: 0.55, green: 0.25, blue: 0.05)]
+        case .arcade: return [Color(red: 0.95, green: 0.25, blue: 0.60), Color(red: 0.40, green: 0.06, blue: 0.30)]
+        case .neoGeo: return [Color(red: 0.95, green: 0.75, blue: 0.20), Color(red: 0.45, green: 0.30, blue: 0.05)]
         }
     }
 
