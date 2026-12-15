@@ -18,6 +18,7 @@ struct GameScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session = EmulatorSession()
+    @StateObject private var translator = ScreenTranslator()
     @State private var touchMask: UInt16 = 0
     @State private var showMenu = false
     @State private var sheet: GameSheet?
@@ -30,7 +31,7 @@ struct GameScreen: View {
         touchControlsOverride ?? !session.hasHardwareController
     }
 
-    private var isPausedByUI: Bool { showMenu || sheet != nil }
+    private var isPausedByUI: Bool { showMenu || sheet != nil || translator.isActive }
 
     var body: some View {
         GeometryReader { geo in
@@ -93,8 +94,11 @@ struct GameScreen: View {
                     pauseMenu(landscape: landscape)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
+
+                TranslationOverlay(translator: translator, landscape: landscape)
             }
             .animation(.easeOut(duration: 0.16), value: showMenu)
+            .animation(.easeOut(duration: 0.16), value: translator.isActive)
         }
         .statusBarHidden(true)
         .onAppear(perform: startIfNeeded)
@@ -110,7 +114,15 @@ struct GameScreen: View {
                 session.setPaused(true)
             }
         }
+        .onChange(of: session.translateRequest) { _ in
+            if translator.isActive {
+                translator.dismiss()
+            } else if sheet == nil {
+                startTranslation()
+            }
+        }
         .onChange(of: showMenu) { _ in session.setPaused(isPausedByUI) }
+        .onChange(of: translator.isActive) { _ in session.setPaused(isPausedByUI) }
         .onChange(of: sheet?.id) { _ in session.setPaused(isPausedByUI) }
         .sheet(item: $sheet) { item in
             switch item {
@@ -169,6 +181,7 @@ struct GameScreen: View {
                     menuTile(session.isFastForward ? "Tắt tăng tốc" : "Tăng tốc", "forward.fill", active: session.isFastForward) {
                         session.setFastForward(!session.isFastForward)
                     }
+                    menuTile("Dịch màn hình", "character.bubble.fill") { startTranslation() }
                     menuTile("Tuỳ chỉnh core", "slider.horizontal.3") { openSheet(.coreOptions) }
                     menuTile(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo", "gamecontroller.fill", active: showTouchControls) {
                         touchControlsOverride = !showTouchControls
@@ -223,7 +236,7 @@ struct GameScreen: View {
     }
 
     private func menuTile(
-        _ title: String,
+        _ title: LocalizedStringKey,
         _ icon: String,
         active: Bool = false,
         tint: Color? = nil,
@@ -247,6 +260,11 @@ struct GameScreen: View {
             )
         }
         .buttonStyle(PressableStyle())
+    }
+
+    private func startTranslation() {
+        showMenu = false
+        translator.translate(frame: session.captureFrame())
     }
 
     private func openSheet(_ item: GameSheet) {

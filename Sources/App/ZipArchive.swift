@@ -9,10 +9,10 @@ enum ZipError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalid: return "File zip không hợp lệ."
-        case .corrupt: return "File zip bị hỏng."
-        case let .missing(name): return "Không thấy \(name) trong file zip."
-        case let .unsupported(method): return "File zip dùng kiểu nén chưa hỗ trợ (\(method)). Hãy nén lại bằng zip thường."
+        case .invalid: return L("File zip không hợp lệ.")
+        case .corrupt: return L("File zip bị hỏng.")
+        case let .missing(name): return L("Không thấy %@ trong file zip.", name)
+        case let .unsupported(method): return L("File zip dùng kiểu nén chưa hỗ trợ (%@). Hãy nén lại bằng zip thường.", "\(method)")
         }
     }
 }

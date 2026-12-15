@@ -92,7 +92,7 @@ final class LibraryStore: ObservableObject {
             bookmarks.append(data)
             UserDefaults.standard.set(bookmarks, forKey: Self.foldersKey)
         } catch {
-            return "Không lưu được quyền truy cập thư mục: \(error.localizedDescription)"
+            return L("Không lưu được quyền truy cập thư mục: %@", error.localizedDescription)
         }
         loadFolders()
         refresh()
