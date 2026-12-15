@@ -26,7 +26,7 @@ final class OneDriveProvider: CloudProvider {
             throw SyncError.message((json["error_description"] as? String) ?? error)
         }
         guard let device = json["device_code"] as? String, let user = json["user_code"] as? String else {
-            throw SyncError.message("OneDrive trả về dữ liệu không hợp lệ")
+            throw SyncError.message(L("OneDrive trả về dữ liệu không hợp lệ"))
         }
         return DeviceCodeInfo(
             deviceCode: device,
@@ -99,7 +99,7 @@ final class OneDriveProvider: CloudProvider {
             var authorized = request
             authorized.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
             let (data, response) = try await HTTP.session.data(for: authorized)
-            guard let http = response as? HTTPURLResponse else { throw SyncError.message("Không có phản hồi") }
+            guard let http = response as? HTTPURLResponse else { throw SyncError.message(L("Không có phản hồi")) }
             if (http.statusCode == 429 || http.statusCode == 503) && attempt < 3 {
                 let wait = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 5
                 try await Task.sleep(nanoseconds: UInt64(min(max(wait, 1), 60) * 1_000_000_000))
@@ -178,14 +178,14 @@ final class OneDriveProvider: CloudProvider {
         let itemID: String
 
         if data.count <= 4 * 1024 * 1024 {
-            guard let url = URL(string: "\(target):/content") else { throw SyncError.message("URL không hợp lệ") }
+            guard let url = URL(string: "\(target):/content") else { throw SyncError.message(L("URL không hợp lệ")) }
             var request = URLRequest(url: url)
             request.httpMethod = "PUT"
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
             request.httpBody = data
             let (body, response) = try await send(request)
             try check(body, response, "upload")
-            guard let id = HTTP.json(body)["id"] as? String else { throw SyncError.message("OneDrive upload: thiếu id") }
+            guard let id = HTTP.json(body)["id"] as? String else { throw SyncError.message(L("OneDrive upload: thiếu id")) }
             itemID = id
         } else {
             itemID = try await uploadLarge(target: target, data: data)
@@ -204,7 +204,7 @@ final class OneDriveProvider: CloudProvider {
     }
 
     private func uploadLarge(target: String, data: Data) async throws -> String {
-        guard let url = URL(string: "\(target):/createUploadSession") else { throw SyncError.message("URL không hợp lệ") }
+        guard let url = URL(string: "\(target):/createUploadSession") else { throw SyncError.message(L("URL không hợp lệ")) }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -215,7 +215,7 @@ final class OneDriveProvider: CloudProvider {
         try check(body, response, "upload session")
         guard let uploadString = HTTP.json(body)["uploadUrl"] as? String,
               let uploadURL = URL(string: uploadString)
-        else { throw SyncError.message("OneDrive: thiếu uploadUrl") }
+        else { throw SyncError.message(L("OneDrive: thiếu uploadUrl")) }
 
         let chunkSize = 320 * 1024 * 12  // multiple of 320 KiB
         var offset = 0
@@ -227,14 +227,14 @@ final class OneDriveProvider: CloudProvider {
             chunk.setValue("bytes \(offset)-\(end - 1)/\(data.count)", forHTTPHeaderField: "Content-Range")
             chunk.httpBody = data.subdata(in: offset..<end)
             let (chunkBody, chunkResponse) = try await HTTP.session.data(for: chunk)
-            guard let http = chunkResponse as? HTTPURLResponse else { throw SyncError.message("Không có phản hồi") }
+            guard let http = chunkResponse as? HTTPURLResponse else { throw SyncError.message(L("Không có phản hồi")) }
             try check(chunkBody, http, "upload chunk")
             if http.statusCode == 200 || http.statusCode == 201 {
                 itemID = HTTP.json(chunkBody)["id"] as? String
             }
             offset = end
         }
-        guard let itemID else { throw SyncError.message("OneDrive upload: thiếu id") }
+        guard let itemID else { throw SyncError.message(L("OneDrive upload: thiếu id")) }
         return itemID
     }
 
@@ -243,7 +243,7 @@ final class OneDriveProvider: CloudProvider {
         // $select, so read the full item; if the link is still missing, use /content (the same
         // endpoint Lemuroid Android uses), which redirects to the file.
         guard let infoURL = URL(string: "\(graph)/me/drive/items/\(item.id)") else {
-            throw SyncError.message("URL không hợp lệ")
+            throw SyncError.message(L("URL không hợp lệ"))
         }
         let (body, response) = try await send(URLRequest(url: infoURL))
         try check(body, response, "download info")
@@ -253,19 +253,19 @@ final class OneDriveProvider: CloudProvider {
            let downloadURL = URL(string: link) {
             // Pre-authenticated link: no bearer token.
             let (data, contentResponse) = try await HTTP.session.data(from: downloadURL)
-            guard let http = contentResponse as? HTTPURLResponse else { throw SyncError.message("Không có phản hồi") }
+            guard let http = contentResponse as? HTTPURLResponse else { throw SyncError.message(L("Không có phản hồi")) }
             try check(data, http, "download")
             content = data
         } else {
             guard let contentURL = URL(string: "\(graph)/me/drive/items/\(item.id)/content") else {
-                throw SyncError.message("URL không hợp lệ")
+                throw SyncError.message(L("URL không hợp lệ"))
             }
             let (data, contentResponse) = try await send(URLRequest(url: contentURL))
             try check(data, contentResponse, "download")
             content = data
         }
         if item.size > 0 && Int64(content.count) != item.size {
-            throw SyncError.message("OneDrive: file tải về không đủ dung lượng")
+            throw SyncError.message(L("OneDrive: file tải về không đủ dung lượng"))
         }
         try LocalFiles.write(
             content,

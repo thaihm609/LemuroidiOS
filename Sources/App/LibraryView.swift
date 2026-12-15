@@ -13,6 +13,8 @@ struct LibraryView: View {
     @State private var importMessage: String?
     @State private var query = ""
     @State private var recentPaths: [String] = RecentGames.paths()
+    /// Read only so the library redraws (and re-reads its translated strings) when the language changes.
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
@@ -84,9 +86,9 @@ struct LibraryView: View {
                 return
             }
             let summary = library.importFiles(urls)
-            var lines = ["Đã thêm \(summary.roms) game, \(summary.saves) file save."]
+            var lines = [L("Đã thêm %lld game, %lld file save.", summary.roms, summary.saves)]
             if !summary.skipped.isEmpty {
-                lines.append("Bỏ qua: " + summary.skipped.joined(separator: ", "))
+                lines.append(L("Bỏ qua: %@", summary.skipped.joined(separator: ", ")))
             }
             importMessage = lines.joined(separator: "\n")
         }
@@ -163,7 +165,7 @@ struct LibraryView: View {
             LazyVStack(alignment: .leading, spacing: 26) {
                 if query.isEmpty && !recentGames.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        sectionHeader("Chơi gần đây", icon: "clock.fill", colors: [Theme.accent, Theme.accent.opacity(0.5)], count: nil)
+                        sectionHeader(L("Chơi gần đây"), icon: "clock.fill", colors: [Theme.accent, Theme.accent.opacity(0.5)], count: nil)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
                                 ForEach(recentGames) { game in
@@ -193,7 +195,7 @@ struct LibraryView: View {
                 }
 
                 if games.isEmpty {
-                    Text(query.isEmpty ? "Chưa thấy game nào trong các thư mục đã liên kết." : "Không có game nào khớp \"\(query)\".")
+                    Text(query.isEmpty ? L("Chưa thấy game nào trong các thư mục đã liên kết.") : L("Không có game nào khớp \"%@\".", query))
                         .foregroundColor(.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 40)
@@ -312,7 +314,7 @@ struct LibraryView: View {
 
     private var foldersSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Thư mục đã liên kết", icon: "folder.fill", colors: [.gray, .gray.opacity(0.5)], count: nil)
+            sectionHeader(L("Thư mục đã liên kết"), icon: "folder.fill", colors: [.gray, .gray.opacity(0.5)], count: nil)
             VStack(spacing: 0) {
                 ForEach(Array(library.folders.enumerated()), id: \.offset) { index, folder in
                     HStack(spacing: 12) {

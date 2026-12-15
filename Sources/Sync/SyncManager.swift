@@ -46,7 +46,7 @@ final class SyncManager: ObservableObject {
     func sync(_ direction: SyncDirection) {
         guard !isSyncing, hasAccount else { return }
         isSyncing = true
-        status = "Đang đồng bộ…"
+        status = L("Đang đồng bộ…")
 
         var backgroundTask = UIBackgroundTaskIdentifier.invalid
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "save-sync") {
@@ -67,7 +67,7 @@ final class SyncManager: ObservableObject {
                     )
                     var line = "\(provider.name): ↑\(stats.uploaded) ↓\(stats.downloaded)"
                     if stats.failed > 0 {
-                        line += ", lỗi \(stats.failed) (\(stats.firstError ?? ""))"
+                        line += L(", lỗi %lld (%@)", stats.failed, stats.firstError ?? "")
                     }
                     lines.append(line)
                 } catch {
@@ -85,7 +85,7 @@ final class SyncManager: ObservableObject {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
         formatter.timeStyle = .short
-        status = (["Lần cuối: \(formatter.string(from: now))"] + lines).joined(separator: "\n")
+        status = ([L("Lần cuối: %@", formatter.string(from: now))] + lines).joined(separator: "\n")
         isSyncing = false
         accountsChanged()  // a token may have been revoked during the sync
         if backgroundTask != .invalid {

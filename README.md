@@ -61,14 +61,31 @@ Trong app: ⚙ Cài đặt → Đồng bộ save:
 Chỉ đồng bộ file save trong game (`.srm`). Lưu nhanh (save state) chỉ nằm trên máy vì không tương thích giữa các
 phiên bản core.
 
+## Ngôn ngữ giao diện
+
+⚙ Cài đặt → Ngôn ngữ → **Ngôn ngữ giao diện**: Theo hệ thống / Tiếng Việt / English. Chuỗi chữ nằm ở `Sources/Resources/<mã ngôn ngữ>.lproj/Localizable.strings` (khoá là câu tiếng Việt gốc). Muốn thêm ngôn ngữ khác: tạo thư mục `.lproj` mới (sao chép `en.lproj` rồi dịch), thêm mã vào `AppLanguage` trong `Sources/App/Localization.swift` và vào `CFBundleLocalizations` trong `project.yml`.
+
+## Dịch chữ trong game
+
+Trong game, mở menu (☰) → **Dịch màn hình** (hoặc nhấn **F9** trên bàn phím). App chụp khung hình đang chạy, nhận diện chữ ngay trên máy bằng Apple Vision, rồi gửi các đoạn chữ đó tới dịch vụ dịch và hiện bản dịch đè lên game (game tạm dừng trong lúc xem). Bản dịch giữ kèm câu gốc, có nút sao chép.
+
+Thiết lập ở ⚙ Cài đặt → **Dịch trong game**:
+
+- **Dịch vụ**: Google Cloud Translation (Basic v2) hoặc DeepL. Bạn tự nhập API key (lưu trong Keychain, không nằm trong repo hay bản build). Khoá DeepL Free có đuôi `:fx` được nhận tự động.
+- **Dịch sang**: mặc định Tiếng Việt, có thêm Anh, Nhật, Trung, Hàn, Pháp, Đức, Tây Ban Nha, Ý, Bồ Đào Nha, Nga, Thái, Indonesia.
+- **Chữ trong game**: chọn đúng ngôn ngữ của game giúp nhận diện chính xác hơn (tiếng Nhật và Hàn cần iOS 16 trở lên).
+- Nút **Thử dịch** để kiểm tra key.
+
+Lưu ý: chỉ đoạn chữ nhận diện được mới được gửi đi, không gửi ảnh. Font pixel nhỏ hoặc nền nhiễu có thể nhận diện sai; kết quả không hoàn hảo như dịch tay.
+
 ## Điều khiển
 
 - Nút ảo trên màn hình (tự ẩn khi kết nối tay cầm hoặc bàn phím Bluetooth; bật lại trong menu).
 - Tay cầm MFi / Xbox / PlayStation và bàn phím: đổi phím trong ⚙ Cài đặt → Map phím.
-- Phím tắt 1 nút: mở menu (Esc), bật/tắt tăng tốc (Tab), lưu nhanh ô 1 (F5), tải nhanh ô 1 (F8). Trên tay cầm:
+- Phím tắt 1 nút: mở menu (Esc), bật/tắt tăng tốc (Tab), lưu nhanh ô 1 (F5), tải nhanh ô 1 (F8), dịch màn hình (F9). Trên tay cầm:
   bấm cần trái = menu, bấm cần phải = tăng tốc.
 - Bàn phím mặc định: mũi tên = D-pad, X = A, Z = B, S = X, A = Y, Q = L, W = R, Enter = Start, Space = Select.
-- Menu (nút ☰): lưu nhanh / tải nhanh (4 ô, có ảnh chụp), tăng tốc, tuỳ chỉnh core, ẩn/hiện nút ảo,
+- Menu (nút ☰): lưu nhanh / tải nhanh (4 ô, có ảnh chụp), tăng tốc, dịch màn hình, tuỳ chỉnh core, ẩn/hiện nút ảo,
   hình mịn/sắc nét, khởi động lại, thoát.
 
 ## Giấy phép
