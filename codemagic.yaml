@@ -5,6 +5,8 @@ workflows:
     max_build_duration: 60
     environment:
       xcode: latest
+      groups:
+        - lemuroid_secrets
       # Optional: add these as secure variables in Codemagic (Environment variables) to enable
       # cloud save sync. Without them the app builds fine, only the sync is disabled.
       #   ONEDRIVE_CLIENT_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
