@@ -31,6 +31,7 @@ struct SettingsView: View {
     @AppStorage("smoothVideo") private var smoothVideo = false
     @AppStorage("autoSaveState") private var autoSaveState = true
     @AppStorage(FastForward.speedKey) private var fastForwardSpeed = FastForward.defaultSpeed
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
     @State private var login: ProviderBox?
     @State private var pending: PendingDirection?
     @State private var backupSheet: BackupSheet?
@@ -39,6 +40,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
+                Section(header: Text("Ngôn ngữ")) {
+                    Picker("Ngôn ngữ giao diện", selection: $appLanguage) {
+                        ForEach(AppLanguage.allCases) { language in
+                            Text(language.displayName).tag(language.rawValue)
+                        }
+                    }
+                    NavigationLink("Dịch trong game") {
+                        TranslationSettingsView()
+                    }
+                }
+
                 Section(
                     header: Text("Đồng bộ save"),
                     footer: Text("Đồng bộ save trong game (saves, file .srm) và save state (states) với cùng tài khoản Lemuroid trên Android. Google Drive chỉ đồng bộ saves. Tự đồng bộ chạy khi mở app và khi thoát game; bản sửa sau cùng sẽ được giữ.")
@@ -158,11 +170,13 @@ struct SettingsView: View {
         .alert(item: $pending) { direction in
             let keepLocal = direction == .keepLocal
             return Alert(
-                title: Text(keepLocal ? "Giữ bản trên máy này?" : "Giữ bản trên đám mây?"),
+                title: Text(L(keepLocal ? "Giữ bản trên máy này?" : "Giữ bản trên đám mây?")),
                 message: Text(
-                    keepLocal
-                        ? "File save nào khác nhau sẽ lấy bản trên iPhone này ghi đè lên đám mây."
-                        : "File save nào khác nhau sẽ lấy bản trên đám mây ghi đè lên iPhone này."
+                    L(
+                        keepLocal
+                            ? "File save nào khác nhau sẽ lấy bản trên iPhone này ghi đè lên đám mây."
+                            : "File save nào khác nhau sẽ lấy bản trên đám mây ghi đè lên iPhone này."
+                    )
                 ),
                 primaryButton: .destructive(Text("Đồng bộ")) {
                     sync.sync(keepLocal ? .preferLocal : .preferRemote)
@@ -186,7 +200,7 @@ struct SettingsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(provider.name)
-                    Text(provider.accountName ?? "Đã kết nối")
+                    Text(provider.accountName ?? L("Đã kết nối"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -213,7 +227,7 @@ struct DeviceLoginView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var code: DeviceCodeInfo?
-    @State private var message = "Đang lấy mã đăng nhập…"
+    @State private var message = L("Đang lấy mã đăng nhập…")
     @State private var copied = false
     @State private var task: Task<Void, Never>?
 
@@ -232,7 +246,7 @@ struct DeviceLoginView: View {
                         copied = true
                         if let url = URL(string: code.verificationURL) { openURL(url) }
                     } label: {
-                        Label(copied ? "Đã sao chép – mở lại trang" : "Sao chép mã và mở trang đăng nhập",
+                        Label(L(copied ? "Đã sao chép – mở lại trang" : "Sao chép mã và mở trang đăng nhập"),
                               systemImage: "safari")
                     }
                     .buttonStyle(.borderedProminent)
@@ -267,7 +281,7 @@ struct DeviceLoginView: View {
             do {
                 let info = try await provider.requestDeviceCode()
                 code = info
-                message = "Đang chờ bạn đăng nhập…"
+                message = L("Đang chờ bạn đăng nhập…")
                 var interval = UInt64(max(info.interval, 1))
                 let deadline = Date().addingTimeInterval(TimeInterval(info.expiresIn))
                 while !Task.isCancelled && Date() < deadline {
@@ -283,18 +297,18 @@ struct DeviceLoginView: View {
                         dismiss()
                         return
                     case .expired:
-                        message = "Mã đã hết hạn, hãy đóng và thử lại."
+                        message = L("Mã đã hết hạn, hãy đóng và thử lại.")
                         return
                     case let .failure(error):
-                        message = "Lỗi: \(error)"
+                        message = L("Lỗi: %@", "\(error)")
                         return
                     }
                 }
-                if !Task.isCancelled { message = "Mã đã hết hạn, hãy đóng và thử lại." }
+                if !Task.isCancelled { message = L("Mã đã hết hạn, hãy đóng và thử lại.") }
             } catch is CancellationError {
                 return
             } catch {
-                message = "Lỗi: \(error.localizedDescription)"
+                message = L("Lỗi: %@", error.localizedDescription)
             }
         }
     }

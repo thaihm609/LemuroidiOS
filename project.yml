@@ -1,6 +1,7 @@
 name: LemuroidiOS
 options:
   bundleIdPrefix: com.sun
+  developmentLanguage: vi
   deploymentTarget:
     iOS: "15.0"
 targets:
@@ -17,6 +18,10 @@ targets:
       path: Config/Info.plist
       properties:
         CFBundleDisplayName: Lemuroid
+        CFBundleDevelopmentRegion: vi
+        CFBundleLocalizations:
+          - vi
+          - en
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSRequiresIPhoneOS: true

@@ -34,7 +34,7 @@ final class GoogleDriveProvider: CloudProvider {
             throw SyncError.message((json["error_description"] as? String) ?? error)
         }
         guard let device = json["device_code"] as? String, let user = json["user_code"] as? String else {
-            throw SyncError.message("Google trả về dữ liệu không hợp lệ")
+            throw SyncError.message(L("Google trả về dữ liệu không hợp lệ"))
         }
         return DeviceCodeInfo(
             deviceCode: device,
@@ -65,7 +65,7 @@ final class GoogleDriveProvider: CloudProvider {
         case "expired_token"?:
             return .expired
         case "access_denied"?:
-            return .failure("Bạn đã từ chối cấp quyền")
+            return .failure(L("Bạn đã từ chối cấp quyền"))
         case let error?:
             return .failure((json["error_description"] as? String) ?? error)
         }
@@ -117,7 +117,7 @@ final class GoogleDriveProvider: CloudProvider {
             var authorized = request
             authorized.setValue("Bearer \(try await accessToken())", forHTTPHeaderField: "Authorization")
             let (data, response) = try await HTTP.session.data(for: authorized)
-            guard let http = response as? HTTPURLResponse else { throw SyncError.message("Không có phản hồi") }
+            guard let http = response as? HTTPURLResponse else { throw SyncError.message(L("Không có phản hồi")) }
             if (http.statusCode == 429 || http.statusCode >= 500) && attempt < 3 {
                 try await Task.sleep(nanoseconds: UInt64(2 << attempt) * 1_000_000_000)
                 attempt += 1
@@ -147,14 +147,14 @@ final class GoogleDriveProvider: CloudProvider {
             "spaces": "appDataFolder",
             "q": "name = '\(name)' and mimeType = '\(folderType)' and trashed = false",
             "fields": "files(id)",
-        ]) else { throw SyncError.message("URL không hợp lệ") }
+        ]) else { throw SyncError.message(L("URL không hợp lệ")) }
         let (data, response) = try await send(URLRequest(url: url))
         try check(data, response, "find folder")
         if let files = HTTP.json(data)["files"] as? [[String: Any]], let id = files.first?["id"] as? String {
             return id
         }
 
-        guard let createURL = makeURL(api + "/files", ["fields": "id"]) else { throw SyncError.message("URL không hợp lệ") }
+        guard let createURL = makeURL(api + "/files", ["fields": "id"]) else { throw SyncError.message(L("URL không hợp lệ")) }
         var request = URLRequest(url: createURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -165,7 +165,7 @@ final class GoogleDriveProvider: CloudProvider {
         ])
         let (created, createdResponse) = try await send(request)
         try check(created, createdResponse, "create folder")
-        guard let id = HTTP.json(created)["id"] as? String else { throw SyncError.message("Google Drive: thiếu id") }
+        guard let id = HTTP.json(created)["id"] as? String else { throw SyncError.message(L("Google Drive: thiếu id")) }
         return id
     }
 
@@ -180,7 +180,7 @@ final class GoogleDriveProvider: CloudProvider {
                 "pageSize": "500",
             ]
             if let pageToken { query["pageToken"] = pageToken }
-            guard let url = makeURL(api + "/files", query) else { throw SyncError.message("URL không hợp lệ") }
+            guard let url = makeURL(api + "/files", query) else { throw SyncError.message(L("URL không hợp lệ")) }
             let (data, response) = try await send(URLRequest(url: url))
             try check(data, response, "list")
             let json = HTTP.json(data)
@@ -231,7 +231,7 @@ final class GoogleDriveProvider: CloudProvider {
 
     private func uploadMultipart(method: String, url: String, metadata: [String: Any], file: LocalFile) async throws {
         guard let target = makeURL(url, ["uploadType": "multipart", "fields": "id"]) else {
-            throw SyncError.message("URL không hợp lệ")
+            throw SyncError.message(L("URL không hợp lệ"))
         }
         let (body, contentType) = try multipart(metadata, try Data(contentsOf: file.url))
         var request = URLRequest(url: target)
@@ -257,7 +257,7 @@ final class GoogleDriveProvider: CloudProvider {
     private func download(_ item: RemoteItem, to destination: URL) async throws {
         guard item.size > 0 else { return }
         guard let url = makeURL(api + "/files/\(item.id)", ["alt": "media"]) else {
-            throw SyncError.message("URL không hợp lệ")
+            throw SyncError.message(L("URL không hợp lệ"))
         }
         let (data, response) = try await send(URLRequest(url: url))
         try check(data, response, "download")

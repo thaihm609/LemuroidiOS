@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct LemuroidApp: App {
     @StateObject private var library = LibraryStore()
+    @AppStorage(AppLanguage.storageKey) private var language = AppLanguage.system.rawValue
 
     init() {
         Paths.ensure()
@@ -17,6 +18,7 @@ struct LemuroidApp: App {
             LibraryView()
                 .environmentObject(library)
                 .preferredColorScheme(.dark)
+                .environment(\.locale, (AppLanguage(rawValue: language) ?? .system).locale)
         }
     }
 }

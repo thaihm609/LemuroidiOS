@@ -14,7 +14,7 @@ struct ControlsSettingsView: View {
 
     var body: some View {
         List {
-            Section(footer: Text("Bấm vào ô Bàn phím hoặc Tay cầm rồi nhấn phím / nút muốn gán. Các phím tắt (menu, tăng tốc, lưu/tải nhanh) chỉ cần 1 phím. Hướng đi trên tay cầm luôn dùng D-pad và cần trái.")) {
+            Section(footer: Text("Bấm vào ô Bàn phím hoặc Tay cầm rồi nhấn phím / nút muốn gán. Các phím tắt (menu, tăng tốc, lưu/tải nhanh, dịch màn hình) chỉ cần 1 phím. Hướng đi trên tay cầm luôn dùng D-pad và cần trái.")) {
                 ForEach(ControlAction.allCases) { action in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(action.title).font(.headline)
@@ -26,7 +26,7 @@ struct ControlsSettingsView: View {
                                 target = BindTarget(action: action, source: .keyboard)
                             }
                             if action.isDirection {
-                                bindingButton(icon: "gamecontroller", text: "D-pad / cần trái", action: nil)
+                                bindingButton(icon: "gamecontroller", text: L("D-pad / cần trái"), action: nil)
                             } else {
                                 bindingButton(
                                     icon: "gamecontroller",
@@ -71,7 +71,7 @@ struct ControlsSettingsView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                Text(text.isEmpty ? "Chưa gán" : text)
+                Text(text.isEmpty ? L("Chưa gán") : text)
                     .lineLimit(1)
                     .font(.footnote)
             }
@@ -124,7 +124,7 @@ private struct CaptureSheet: View {
             Image(systemName: target.source == .keyboard ? "keyboard" : "gamecontroller")
                 .font(.system(size: 44))
             Text(target.action.title).font(.title2.bold())
-            Text(target.source == .keyboard ? "Nhấn một phím trên bàn phím Bluetooth…" : "Nhấn một nút trên tay cầm…")
+            Text(L(target.source == .keyboard ? "Nhấn một phím trên bàn phím Bluetooth…" : "Nhấn một nút trên tay cầm…"))
                 .foregroundColor(.secondary)
             if target.source == .keyboard && !capture.keyboardConnected {
                 Text("Chưa thấy bàn phím nào được kết nối.").foregroundColor(.orange).font(.footnote)

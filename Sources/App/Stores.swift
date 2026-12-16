@@ -31,16 +31,16 @@ enum CoreOptionsStore {
 
 enum ControlAction: String, CaseIterable, Identifiable, Codable {
     case up, down, left, right, a, b, x, y, l, r, start, select
-    case menu, fastForward, quickSave, quickLoad
+    case menu, fastForward, quickSave, quickLoad, translate
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .up: return "Lên"
-        case .down: return "Xuống"
-        case .left: return "Trái"
-        case .right: return "Phải"
+        case .up: return L("Lên")
+        case .down: return L("Xuống")
+        case .left: return L("Trái")
+        case .right: return L("Phải")
         case .a: return "A"
         case .b: return "B"
         case .x: return "X"
@@ -49,10 +49,11 @@ enum ControlAction: String, CaseIterable, Identifiable, Codable {
         case .r: return "R"
         case .start: return "Start"
         case .select: return "Select"
-        case .menu: return "Mở menu"
-        case .fastForward: return "Bật/tắt tăng tốc"
-        case .quickSave: return "Lưu nhanh (ô 1)"
-        case .quickLoad: return "Tải nhanh (ô 1)"
+        case .menu: return L("Mở menu")
+        case .fastForward: return L("Bật/tắt tăng tốc")
+        case .quickSave: return L("Lưu nhanh (ô 1)")
+        case .quickLoad: return L("Tải nhanh (ô 1)")
+        case .translate: return L("Dịch màn hình")
         }
     }
 
@@ -108,6 +109,7 @@ struct ControlMapping: Codable, Equatable {
             .fastForward: [43],  // Tab
             .quickSave: [62],  // F5
             .quickLoad: [65],  // F8
+            .translate: [66],  // F9
         ]
         // Nintendo layout: bottom face button = B, right = A, left = Y, top = X.
         let gamepad: [ControlAction: [String]] = [
@@ -136,7 +138,13 @@ enum ControlMappingStore {
         guard let data = UserDefaults.standard.data(forKey: key),
               let mapping = try? JSONDecoder().decode(ControlMapping.self, from: data)
         else { return .standard }
-        return mapping
+        var merged = mapping
+        // Mappings saved before the translate shortcut existed get its default key.
+        let translate = ControlAction.translate.rawValue
+        if merged.keyboard[translate] == nil {
+            merged.keyboard[translate] = ControlMapping.standard.keyboard[translate]
+        }
+        return merged
     }
 
     static func save(_ mapping: ControlMapping) {
@@ -154,7 +162,7 @@ func keyName(_ code: Int) -> String {
     case 39: return "0"
     case 40: return "Enter"
     case 41: return "Esc"
-    case 42: return "Xoá lùi"
+    case 42: return L("Xoá lùi")
     case 43: return "Tab"
     case 44: return "Space"
     case 45: return "-"
@@ -177,14 +185,14 @@ func keyName(_ code: Int) -> String {
     case 80: return "←"
     case 81: return "↓"
     case 82: return "↑"
-    case 224: return "Ctrl trái"
-    case 225: return "Shift trái"
-    case 226: return "Alt trái"
-    case 227: return "Cmd trái"
-    case 228: return "Ctrl phải"
-    case 229: return "Shift phải"
-    case 230: return "Alt phải"
-    case 231: return "Cmd phải"
-    default: return "Phím #\(code)"
+    case 224: return L("Ctrl trái")
+    case 225: return L("Shift trái")
+    case 226: return L("Alt trái")
+    case 227: return L("Cmd trái")
+    case 228: return L("Ctrl phải")
+    case 229: return L("Shift phải")
+    case 230: return L("Alt phải")
+    case 231: return L("Cmd phải")
+    default: return L("Phím #%lld", code)
     }
 }

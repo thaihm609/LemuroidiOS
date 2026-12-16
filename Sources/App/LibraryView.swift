@@ -19,6 +19,8 @@ struct LibraryView: View {
     /// Section titles folded by the user (kept between launches), "|"-separated.
     @AppStorage("collapsedSections") private var collapsedSections = ""
     @State private var recentPaths: [String] = RecentGames.paths()
+    /// Read only so the library redraws (and re-reads its translated strings) when the language changes.
+    @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
 
     var body: some View {
         NavigationView {

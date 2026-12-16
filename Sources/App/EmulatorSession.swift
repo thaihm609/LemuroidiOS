@@ -7,7 +7,7 @@ enum EmulatorError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case let .coreMissing(name): return "Bản build này không có core \(name)."
+        case let .coreMissing(name): return L("Bản build này không có core %@.", name)
         case let .failed(message): return message
         }
     }
@@ -40,6 +40,8 @@ final class EmulatorSession: ObservableObject {
     /// Incremented when a controller/keyboard shortcut asks for the in-game menu.
     @Published private(set) var menuRequest = 0
     @Published private(set) var cheatsSupported = false
+    /// Incremented when a controller/keyboard shortcut asks to translate the screen.
+    @Published private(set) var translateRequest = 0
 
     private(set) var game: Game?
     private var keepAutoSave = false
@@ -125,6 +127,7 @@ final class EmulatorSession: ObservableObject {
             case .fastForward: self.setFastForward(!self.isFastForward)
             case .quickSave: self.saveState(slot: 1)
             case .quickLoad: self.loadState(slot: 1)
+            case .translate: self.translateRequest += 1
             default: break
             }
         }
@@ -254,7 +257,7 @@ final class EmulatorSession: ObservableObject {
             if let png = Self.currentFramePNG() {
                 SaveStates.writePreview(png, to: game.statePreviewURL(slot: slot))
             }
-            show("Đã lưu vào ô \(slot)")
+            show(L("Đã lưu vào ô %lld", slot))
         } else {
             show(Self.lastError)
         }
@@ -400,7 +403,17 @@ final class EmulatorSession: ObservableObject {
         show(Self.screenLayoutName(values[index]))
     }
 
+    /// The latest video frame (used by the screen translator).
+    func captureFrame() -> CGImage? {
+        Self.currentFrameImage()
+    }
+
     private static func currentFramePNG() -> Data? {
+        guard let image = currentFrameImage() else { return nil }
+        return UIImage(cgImage: image).pngData()
+    }
+
+    private static func currentFrameImage() -> CGImage? {
         var width: UInt32 = 0
         var height: UInt32 = 0
         _ = lr_copy_frame(nil, 0, &width, &height)
@@ -412,29 +425,27 @@ final class EmulatorSession: ObservableObject {
         }
         guard sequence != 0, Int(width) * Int(height) == pixels else { return nil }
         let data = buffer.withUnsafeBytes { Data($0) }
-        guard let provider = CGDataProvider(data: data as CFData),
-              let image = CGImage(
-                  width: Int(width),
-                  height: Int(height),
-                  bitsPerComponent: 8,
-                  bitsPerPixel: 32,
-                  bytesPerRow: Int(width) * 4,
-                  space: CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGBitmapInfo(
-                      rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
-                  ),
-                  provider: provider,
-                  decode: nil,
-                  shouldInterpolate: false,
-                  intent: .defaultIntent
-              )
-        else { return nil }
-        return UIImage(cgImage: image).pngData()
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGImage(
+            width: Int(width),
+            height: Int(height),
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: Int(width) * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(
+                rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue
+            ),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
     }
 
     func reset() {
         lr_reset()
-        show("Đã khởi động lại")
+        show(L("Đã khởi động lại"))
     }
 
     private func pushButtons() {

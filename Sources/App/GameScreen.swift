@@ -20,6 +20,7 @@ struct GameScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session = EmulatorSession()
+    @StateObject private var translator = ScreenTranslator()
     @State private var touchMask: UInt16 = 0
     @State private var showMenu = false
     @State private var sheet: GameSheet?
@@ -31,6 +32,7 @@ struct GameScreen: View {
     @AppStorage(Shortcuts.loadKey) private var shortcutLoad = true
     @AppStorage(Shortcuts.fastForwardKey) private var shortcutFastForward = true
     @AppStorage(Shortcuts.screensKey) private var shortcutScreens = true
+    @AppStorage(Shortcuts.translateKey) private var shortcutTranslate = true
     @StateObject private var layout: ControlLayoutStore
     @State private var loadingMessage: String?
 
@@ -45,7 +47,7 @@ struct GameScreen: View {
         editingControls || (touchControlsOverride ?? !session.hasHardwareController)
     }
 
-    private var isPausedByUI: Bool { showMenu || sheet != nil || editingControls }
+    private var isPausedByUI: Bool { showMenu || sheet != nil || editingControls || translator.isActive }
 
     var body: some View {
         GeometryReader { geo in
@@ -124,8 +126,11 @@ struct GameScreen: View {
                     pauseMenu(landscape: landscape)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
+
+                TranslationOverlay(translator: translator, landscape: landscape)
             }
             .animation(.easeOut(duration: 0.16), value: showMenu)
+            .animation(.easeOut(duration: 0.16), value: translator.isActive)
         }
         .statusBarHidden(true)
         .onAppear(perform: startIfNeeded)
@@ -141,7 +146,15 @@ struct GameScreen: View {
                 session.setPaused(true)
             }
         }
+        .onChange(of: session.translateRequest) { _ in
+            if translator.isActive {
+                translator.dismiss()
+            } else if sheet == nil {
+                startTranslation()
+            }
+        }
         .onChange(of: showMenu) { _ in session.setPaused(isPausedByUI) }
+        .onChange(of: translator.isActive) { _ in session.setPaused(isPausedByUI) }
         .onChange(of: sheet?.id) { _ in session.setPaused(isPausedByUI) }
         .sheet(item: $sheet) { item in
             switch item {
@@ -205,6 +218,7 @@ struct GameScreen: View {
                         session.setFastForward(!session.isFastForward)
                     }
                     menuTile("Cheat", "wand.and.stars") { openSheet(.cheats) }
+                    menuTile("Dịch màn hình", "character.bubble.fill") { startTranslation() }
                     menuTile("Tuỳ chỉnh core", "slider.horizontal.3") { openSheet(.coreOptions) }
                     menuTile(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo", "gamecontroller.fill", active: showTouchControls) {
                         touchControlsOverride = !showTouchControls
@@ -267,7 +281,7 @@ struct GameScreen: View {
     }
 
     private func menuTile(
-        _ title: String,
+        _ title: LocalizedStringKey,
         _ icon: String,
         active: Bool = false,
         tint: Color? = nil,
@@ -291,6 +305,11 @@ struct GameScreen: View {
             )
         }
         .buttonStyle(PressableStyle())
+    }
+
+    private func startTranslation() {
+        showMenu = false
+        translator.translate(frame: session.captureFrame())
     }
 
     private func openSheet(_ item: GameSheet) {
@@ -411,7 +430,7 @@ struct GameScreen: View {
     @ViewBuilder
     private func shortcutsBar(landscape: Bool) -> some View {
         let showScreens = shortcutScreens && game.system.hasTouchScreen
-        if shortcutSave || shortcutLoad || shortcutFastForward || showScreens {
+        if shortcutSave || shortcutLoad || shortcutFastForward || shortcutTranslate || showScreens {
             HStack(spacing: 8) {
                 if shortcutSave {
                     ShortcutKey(icon: "square.and.arrow.down", label: "Lưu ô 1") { session.saveState(slot: 1) }
@@ -422,6 +441,11 @@ struct GameScreen: View {
                 if shortcutFastForward {
                     ShortcutKey(icon: "forward.fill", label: "Tăng tốc", active: session.isFastForward) {
                         session.setFastForward(!session.isFastForward)
+                    }
+                }
+                if shortcutTranslate {
+                    ShortcutKey(icon: "character.bubble.fill", label: L("Dịch"), active: translator.isActive) {
+                        if translator.isActive { translator.dismiss() } else { startTranslation() }
                     }
                 }
                 if showScreens {
@@ -466,6 +490,7 @@ struct GameScreen: View {
                 shortcutToggle("Lưu", $shortcutSave)
                 shortcutToggle("Tải", $shortcutLoad)
                 shortcutToggle("Tăng tốc", $shortcutFastForward)
+                shortcutToggle(L("Dịch"), $shortcutTranslate)
                 if game.system.hasTouchScreen {
                     shortcutToggle("Màn hình", $shortcutScreens)
                 }
