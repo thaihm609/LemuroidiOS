@@ -163,3 +163,15 @@
 "Từ/câu ở cột trên luôn được dịch thành cột dưới, ưu tiên hơn dịch vụ dịch. Câu khớp hoàn toàn sẽ dùng luôn, không cần gọi dịch; từ nằm trong câu dài sẽ được giữ nguyên như bạn viết." = "Từ/câu ở cột trên luôn được dịch thành cột dưới, ưu tiên hơn dịch vụ dịch. Câu khớp hoàn toàn sẽ dùng luôn, không cần gọi dịch; từ nằm trong câu dài sẽ được giữ nguyên như bạn viết.";
 "Ví dụ: Potion" = "Ví dụ: Potion";
 "Ví dụ: Bình máu" = "Ví dụ: Bình máu";
+"AI đang đọc và dịch…" = "AI đang đọc và dịch…";
+"Dịch bằng AI" = "Dịch bằng AI";
+"Tên model" = "Tên model";
+"AI tự đọc chữ từ ảnh" = "AI tự đọc chữ từ ảnh";
+"Chữ gốc trong game" = "Chữ gốc trong game";
+"Dịch lại" = "Dịch lại";
+"Sửa dòng này" = "Sửa dòng này";
+"Chữ đọc sai đã sửa" = "Chữ đọc sai đã sửa";
+"Sửa chữ nếu app đọc sai, rồi bấm Dịch lại. Lần sau gặp đúng chỗ đọc sai này, app tự sửa." = "Sửa chữ nếu app đọc sai, rồi bấm Dịch lại. Lần sau gặp đúng chỗ đọc sai này, app tự sửa.";
+"Nếu bạn tự sửa bản dịch, câu này được lưu vào từ điển và lần sau dùng đúng bản của bạn." = "Nếu bạn tự sửa bản dịch, câu này được lưu vào từ điển và lần sau dùng đúng bản của bạn.";
+"Khi app đọc ra chữ ở cột dưới, nó tự đổi thành chữ ở cột trên trước khi dịch." = "Khi app đọc ra chữ ở cột dưới, nó tự đổi thành chữ ở cột trên trước khi dịch.";
+"AI đọc thẳng ảnh màn hình và dịch theo ngữ cảnh nên câu văn tự nhiên hơn, đọc được cả font khó. Từ điển của bạn được gửi kèm để AI dùng đúng từ. Gemini có gói miễn phí tại aistudio.google.com; Claude tính phí theo lượng dùng tại console.anthropic.com. Mỗi lần dịch gửi một ảnh màn hình tới dịch vụ." = "AI đọc thẳng ảnh màn hình và dịch theo ngữ cảnh nên câu văn tự nhiên hơn, đọc được cả font khó. Từ điển của bạn được gửi kèm để AI dùng đúng từ. Gemini có gói miễn phí tại aistudio.google.com; Claude tính phí theo lượng dùng tại console.anthropic.com. Mỗi lần dịch gửi một ảnh màn hình tới dịch vụ.";

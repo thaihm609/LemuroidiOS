@@ -43,27 +43,43 @@ final class ScreenTranslator: ObservableObject {
             return
         }
 
-        state = .working(L("Đang nhận diện chữ…"))
+        let useVision = provider.isAI && TranslatorSettings.aiVision
+        state = .working(useVision ? L("AI đang đọc và dịch…") : L("Đang nhận diện chữ…"))
         task = Task { [weak self] in
             do {
-                let paragraphs = try await ScreenOCR.recognize(frame, languages: languages)
+                let glossary = Glossary.shared
+
+                // AI reads the screenshot itself.
+                if useVision {
+                    let lines = try await AITranslator.translateImage(frame, provider: provider, target: target, apiKey: apiKey)
+                    try Task.checkCancellation()
+                    guard let self else { return }
+                    self.state = .result(lines.map { line in
+                        let original = glossary.fix(line.original)
+                        return Item(original: original, translated: glossary.exact(original) ?? line.translated)
+                    })
+                    return
+                }
+
+                let recognized = try await ScreenOCR.recognize(frame, languages: languages)
                 try Task.checkCancellation()
-                guard !paragraphs.isEmpty else { throw TranslatorError.noText }
+                guard !recognized.isEmpty else { throw TranslatorError.noText }
                 guard let self else { return }
+                // Misreadings the player corrected before are fixed automatically.
+                let paragraphs = recognized.map { glossary.fix($0) }
 
                 self.state = .working(L("Đang dịch…"))
                 func cacheKey(_ text: String) -> String { "\(provider.rawValue)|\(target.code)|\(text)" }
 
                 // The user's glossary wins: exact lines are used as they are, known terms inside a
-                // line are protected from the online service.
-                let glossary = Glossary.shared
+                // line are protected from the online service (AI services get the glossary in the prompt).
                 var translated = [String](repeating: "", count: paragraphs.count)
                 var marked: [Int: String] = [:]
                 var missing: [Int] = []
                 for (index, text) in paragraphs.enumerated() {
                     if let own = glossary.exact(text) {
                         translated[index] = own
-                    } else if let protected = glossary.protected(text) {
+                    } else if !provider.isAI, let protected = glossary.protected(text) {
                         marked[index] = protected
                         missing.append(index)
                     } else if let cached = self.cache[cacheKey(text)] {
@@ -102,13 +118,36 @@ final class ScreenTranslator: ObservableObject {
         }
     }
 
-    /// The user corrected a line: remember it in the glossary and show it right away.
-    func correct(_ item: Item, to text: String) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, case let .result(items) = state else { return }
-        Glossary.shared.upsert(source: item.original, translation: text)
+    /// Translates one line again (the player corrected the original text).
+    func retranslate(_ text: String) async throws -> String {
+        let glossary = Glossary.shared
+        let fixed = glossary.fix(text)
+        if let own = glossary.exact(fixed) { return own }
+        let provider = TranslatorSettings.provider
+        let apiKey = TranslatorSettings.apiKey(for: provider)
+        let target = TranslatorSettings.target
+        let protected = provider.isAI ? nil : glossary.protected(fixed)
+        let result = try await TextTranslator.translate(
+            [protected ?? fixed],
+            provider: provider,
+            target: target,
+            apiKey: apiKey,
+            markup: protected != nil
+        )
+        return result.first ?? ""
+    }
+
+    /// The player corrected a line: `original` may have been misread, `translated` may be reworded.
+    func correct(_ item: Item, original: String, translated: String, pinTranslation: Bool) {
+        let original = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        let translated = translated.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !original.isEmpty, !translated.isEmpty, case let .result(items) = state else { return }
+        if Glossary.normalize(original) != Glossary.normalize(item.original) {
+            Glossary.shared.addFix(from: item.original, to: original)
+        }
+        if pinTranslation { Glossary.shared.upsert(source: original, translation: translated) }
         state = .result(items.map {
-            $0.id == item.id ? Item(id: $0.id, original: $0.original, translated: text) : $0
+            $0.id == item.id ? Item(id: $0.id, original: original, translated: translated) : $0
         })
     }
 
@@ -214,9 +253,7 @@ struct TranslationOverlay: View {
         .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
         .environment(\.colorScheme, .dark)
         .sheet(item: $editingItem) { item in
-            TranslationFixSheet(original: item.original, text: item.translated) { text in
-                translator.correct(item, to: text)
-            }
+            TranslationFixSheet(translator: translator, item: item)
         }
     }
 }

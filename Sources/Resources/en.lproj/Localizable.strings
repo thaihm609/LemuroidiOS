@@ -163,3 +163,15 @@
 "Từ/câu ở cột trên luôn được dịch thành cột dưới, ưu tiên hơn dịch vụ dịch. Câu khớp hoàn toàn sẽ dùng luôn, không cần gọi dịch; từ nằm trong câu dài sẽ được giữ nguyên như bạn viết." = "The text above is always translated as the text below, taking priority over the online service. A line that matches exactly is used as is, with no request; a word inside a longer line is kept as you wrote it.";
 "Ví dụ: Potion" = "Example: Potion";
 "Ví dụ: Bình máu" = "Example: Health flask";
+"AI đang đọc và dịch…" = "AI is reading and translating…";
+"Dịch bằng AI" = "Translate with AI";
+"Tên model" = "Model name";
+"AI tự đọc chữ từ ảnh" = "AI reads the text from the screenshot";
+"Chữ gốc trong game" = "Original text in the game";
+"Dịch lại" = "Translate again";
+"Sửa dòng này" = "Edit this line";
+"Chữ đọc sai đã sửa" = "Corrected misreadings";
+"Sửa chữ nếu app đọc sai, rồi bấm Dịch lại. Lần sau gặp đúng chỗ đọc sai này, app tự sửa." = "Fix the text if the app misread it, then tap Translate again. Next time the same misreading appears, the app fixes it automatically.";
+"Nếu bạn tự sửa bản dịch, câu này được lưu vào từ điển và lần sau dùng đúng bản của bạn." = "If you edit the translation yourself, the line is saved to the glossary and your version is used next time.";
+"Khi app đọc ra chữ ở cột dưới, nó tự đổi thành chữ ở cột trên trước khi dịch." = "When the app reads the text below, it changes it to the text above before translating.";
+"AI đọc thẳng ảnh màn hình và dịch theo ngữ cảnh nên câu văn tự nhiên hơn, đọc được cả font khó. Từ điển của bạn được gửi kèm để AI dùng đúng từ. Gemini có gói miễn phí tại aistudio.google.com; Claude tính phí theo lượng dùng tại console.anthropic.com. Mỗi lần dịch gửi một ảnh màn hình tới dịch vụ." = "The AI reads the screenshot directly and translates with context, so the text sounds more natural and even stylised fonts work. Your glossary is sent along so the AI uses your words. Gemini has a free tier at aistudio.google.com; Claude is billed by usage at console.anthropic.com. Each translation sends one screenshot to the service.";

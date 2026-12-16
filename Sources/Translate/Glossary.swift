@@ -16,11 +16,54 @@ final class Glossary: ObservableObject {
     private static let storageKey = "translate.glossary"
 
     @Published private(set) var entries: [GlossaryEntry] = []
+    /// Misread text → correct text (normalized misreading as key). Applied to every recognized line.
+    @Published private(set) var fixes: [GlossaryEntry] = []
+    private static let fixesKey = "translate.fixes"
 
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode([GlossaryEntry].self, from: data) {
             entries = saved
+        }
+        if let data = UserDefaults.standard.data(forKey: Self.fixesKey),
+           let saved = try? JSONDecoder().decode([GlossaryEntry].self, from: data) {
+            fixes = saved
+        }
+    }
+
+    /// Remembers that `wrong` (as recognized) is really `right`.
+    func addFix(from wrong: String, to right: String) {
+        let wrong = wrong.trimmingCharacters(in: .whitespacesAndNewlines)
+        let right = right.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !wrong.isEmpty, !right.isEmpty, Self.normalize(wrong) != Self.normalize(right) else { return }
+        if let index = fixes.firstIndex(where: { Self.normalize($0.source) == Self.normalize(wrong) }) {
+            fixes[index].translation = right
+        } else {
+            fixes.append(GlossaryEntry(source: wrong, translation: right))
+        }
+        persistFixes()
+    }
+
+    func updateFix(_ entry: GlossaryEntry) {
+        guard let index = fixes.firstIndex(where: { $0.id == entry.id }) else { return }
+        fixes[index] = entry
+        persistFixes()
+    }
+
+    func removeFixes(at offsets: IndexSet) {
+        fixes.remove(atOffsets: offsets)
+        persistFixes()
+    }
+
+    /// The corrected text when this exact line was fixed before, otherwise `text` itself.
+    func fix(_ text: String) -> String {
+        let key = Self.normalize(text)
+        return fixes.first { Self.normalize($0.source) == key }?.translation ?? text
+    }
+
+    private func persistFixes() {
+        if let data = try? JSONEncoder().encode(fixes) {
+            UserDefaults.standard.set(data, forKey: Self.fixesKey)
         }
     }
 
@@ -161,6 +204,20 @@ struct GlossaryView: View {
                     Button("Xoá tất cả", role: .destructive) { confirmClear = true }
                 }
             }
+            if !glossary.fixes.isEmpty {
+                Section(
+                    header: Text("Chữ đọc sai đã sửa"),
+                    footer: Text("Khi app đọc ra chữ ở cột dưới, nó tự đổi thành chữ ở cột trên trước khi dịch.")
+                ) {
+                    ForEach(glossary.fixes) { fix in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fix.translation)
+                            Text(fix.source).font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                    .onDelete { glossary.removeFixes(at: $0) }
+                }
+            }
         }
         .navigationTitle("Từ điển dịch")
         .toolbar { EditButton() }
@@ -212,39 +269,93 @@ struct GlossaryEditSheet: View {
     }
 }
 
-/// Edits the translation of one line from the overlay and saves it to the glossary.
+/// Edits one line from the overlay: the game's own text (misread by the recognition) and/or the translation.
 struct TranslationFixSheet: View {
-    let original: String
-    @State var text: String
-    let onSave: (String) -> Void
+    @ObservedObject var translator: ScreenTranslator
+    let item: ScreenTranslator.Item
+    @State private var original: String
+    @State private var translated: String
+    @State private var edited = false
+    @State private var busy = false
+    @State private var message: String?
     @Environment(\.dismiss) private var dismiss
+
+    init(translator: ScreenTranslator, item: ScreenTranslator.Item) {
+        self.translator = translator
+        self.item = item
+        _original = State(initialValue: item.original)
+        _translated = State(initialValue: item.translated)
+    }
+
+    private var originalChanged: Bool {
+        Glossary.normalize(original) != Glossary.normalize(item.original)
+    }
 
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("Chữ gốc")) {
-                    Text(original).foregroundColor(.secondary)
+                Section(
+                    header: Text("Chữ gốc trong game"),
+                    footer: Text("Sửa chữ nếu app đọc sai, rồi bấm Dịch lại. Lần sau gặp đúng chỗ đọc sai này, app tự sửa.")
+                ) {
+                    TextEditor(text: $original)
+                        .frame(minHeight: 70)
+                        .disableAutocorrection(true)
+                    Button {
+                        retranslate()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Label("Dịch lại", systemImage: "arrow.triangle.2.circlepath")
+                            if busy { ProgressView() }
+                        }
+                    }
+                    .disabled(busy || original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if let message {
+                        Text(message).font(.footnote).foregroundColor(.red)
+                    }
                 }
                 Section(
-                    header: Text("Bản dịch của bạn"),
-                    footer: Text("Lần sau gặp đúng câu này, app sẽ dùng bản bạn sửa.")
+                    header: Text("Bản dịch"),
+                    footer: Text("Nếu bạn tự sửa bản dịch, câu này được lưu vào từ điển và lần sau dùng đúng bản của bạn.")
                 ) {
-                    TextField("Bản dịch", text: $text)
+                    TextEditor(text: $translated)
+                        .frame(minHeight: 70)
+                        .onChange(of: translated) { _ in
+                            if !busy { edited = true }
+                        }
                 }
             }
-            .navigationTitle("Sửa bản dịch")
+            .navigationTitle("Sửa dòng này")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Huỷ") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Lưu vào từ điển") {
-                        onSave(text)
+                    Button("Lưu") {
+                        translator.correct(item, original: original, translated: translated, pinTranslation: edited)
                         dismiss()
                     }
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(busy
+                              || original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              || translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func retranslate() {
+        busy = true
+        message = nil
+        let text = original
+        Task {
+            do {
+                let result = try await translator.retranslate(text)
+                translated = result
+                edited = false
+            } catch {
+                message = error.localizedDescription
+            }
+            busy = false
+        }
     }
 }

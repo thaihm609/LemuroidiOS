@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Providers and languages
 
 enum TranslationProvider: String, CaseIterable, Identifiable {
-    case google, deepl
+    case google, deepl, gemini, claude
 
     var id: String { rawValue }
 
@@ -11,8 +11,13 @@ enum TranslationProvider: String, CaseIterable, Identifiable {
         switch self {
         case .google: return "Google Cloud Translation"
         case .deepl: return "DeepL"
+        case .gemini: return "AI: Google Gemini"
+        case .claude: return "AI: Claude (Anthropic)"
         }
     }
+
+    /// Language models read the screenshot and translate with context.
+    var isAI: Bool { self == .gemini || self == .claude }
 }
 
 /// A language the text can be translated into.
@@ -93,6 +98,21 @@ enum TranslatorSettings {
         return TranslationLanguages.sources.first { $0.code == code } ?? TranslationLanguages.sources[0]
     }
 
+    static let aiVisionKey = "translate.aiVision"
+
+    /// AI services read the screenshot themselves (better with stylised fonts) instead of using on-device text recognition.
+    static var aiVision: Bool {
+        UserDefaults.standard.object(forKey: aiVisionKey) as? Bool ?? true
+    }
+
+    static func modelKey(for provider: TranslationProvider) -> String { "translate.model.\(provider.rawValue)" }
+
+    static func model(for provider: TranslationProvider) -> String {
+        let saved = (UserDefaults.standard.string(forKey: modelKey(for: provider)) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return saved.isEmpty ? (AITranslator.defaultModels[provider] ?? "") : saved
+    }
+
     static func apiKey(for provider: TranslationProvider) -> String {
         (SecureStore.get("translate.key.\(provider.rawValue)") ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -147,6 +167,10 @@ enum TextTranslator {
         switch provider {
         case .google: results = try await google(texts, target: target, apiKey: apiKey, markup: markup)
         case .deepl: results = try await deepL(texts, target: target, apiKey: apiKey, markup: markup)
+        case .gemini, .claude:
+            // AI services get plain text; the glossary travels in the prompt (markers are removed).
+            let plain = markup ? texts.map(Glossary.clean) : texts
+            return try await AITranslator.translateTexts(plain, provider: provider, target: target, apiKey: apiKey)
         }
         return markup ? results.map(Glossary.clean) : results
     }

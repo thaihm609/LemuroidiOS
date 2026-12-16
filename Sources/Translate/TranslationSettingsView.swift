@@ -6,7 +6,9 @@ struct TranslationSettingsView: View {
     @AppStorage(TranslatorSettings.providerKey) private var providerRaw = TranslationProvider.google.rawValue
     @AppStorage(TranslatorSettings.targetKey) private var targetCode = "vi"
     @AppStorage(TranslatorSettings.sourceKey) private var sourceCode = "auto"
+    @AppStorage(TranslatorSettings.aiVisionKey) private var aiVision = true
     @State private var apiKey = ""
+    @State private var model = ""
     @State private var testing = false
     @State private var testResult: String?
 
@@ -28,6 +30,18 @@ struct TranslationSettingsView: View {
                 SecureField("API key", text: $apiKey)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
+            }
+
+            if provider.isAI {
+                Section(
+                    header: Text("Dịch bằng AI"),
+                    footer: Text("AI đọc thẳng ảnh màn hình và dịch theo ngữ cảnh nên câu văn tự nhiên hơn, đọc được cả font khó. Từ điển của bạn được gửi kèm để AI dùng đúng từ. Gemini có gói miễn phí tại aistudio.google.com; Claude tính phí theo lượng dùng tại console.anthropic.com. Mỗi lần dịch gửi một ảnh màn hình tới dịch vụ.")
+                ) {
+                    TextField("Tên model", text: $model)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    Toggle("AI tự đọc chữ từ ảnh", isOn: $aiVision)
+                }
             }
 
             Section(header: Text("Ngôn ngữ")) {
@@ -67,10 +81,18 @@ struct TranslationSettingsView: View {
             }
         }
         .navigationTitle("Dịch trong game")
-        .onAppear { apiKey = TranslatorSettings.apiKey(for: provider) }
+        .onAppear {
+            apiKey = TranslatorSettings.apiKey(for: provider)
+            model = TranslatorSettings.model(for: provider)
+        }
         .onChange(of: providerRaw) { _ in
             apiKey = TranslatorSettings.apiKey(for: provider)
+            model = TranslatorSettings.model(for: provider)
             testResult = nil
+        }
+        .onChange(of: model) { value in
+            guard provider.isAI else { return }
+            UserDefaults.standard.set(value, forKey: TranslatorSettings.modelKey(for: provider))
         }
         .onChange(of: apiKey) { value in
             TranslatorSettings.setAPIKey(value, for: provider)
