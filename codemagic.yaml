@@ -59,6 +59,12 @@ workflows:
           cp -R "$APP" Payload/
           zip -qry LemuroidiOS.ipa Payload
           ls -lh LemuroidiOS.ipa
+          # Same file wrapped in a .zip: easier to download on a phone (an .ipa link is
+          # often blocked or opened as a web page by the browser).
+          rm -f LemuroidiOS-ipa.zip
+          zip -q LemuroidiOS-ipa.zip LemuroidiOS.ipa
+          ls -lh LemuroidiOS-ipa.zip
 
     artifacts:
       - LemuroidiOS.ipa
+      - LemuroidiOS-ipa.zip
