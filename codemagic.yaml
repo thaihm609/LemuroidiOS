@@ -1,0 +1,64 @@
+workflows:
+  ios-unsigned-ipa:
+    name: LemuroidiOS unsigned IPA (SideStore)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+      # Optional: add these as secure variables in Codemagic (Environment variables) to enable
+      # cloud save sync. Without them the app builds fine, only the sync is disabled.
+      #   ONEDRIVE_CLIENT_ID, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+
+      - name: Download libretro cores
+        script: bash scripts/fetch_cores.sh
+
+      - name: Generate Xcode project
+        script: xcodegen generate
+
+      - name: Build (unsigned)
+        script: |
+          set -o pipefail
+          [ -n "${ONEDRIVE_CLIENT_ID:-}" ] || echo "WARNING: ONEDRIVE_CLIENT_ID not set: OneDrive sync disabled"
+          [ -n "${GOOGLE_CLIENT_ID:-}" ] || echo "WARNING: GOOGLE_CLIENT_ID not set: Google Drive sync disabled"
+          if ! xcodebuild \
+            -project LemuroidiOS.xcodeproj \
+            -target LemuroidiOS \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64 \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            ONEDRIVE_CLIENT_ID="${ONEDRIVE_CLIENT_ID:-}" \
+            GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}" \
+            GOOGLE_CLIENT_SECRET="${GOOGLE_CLIENT_SECRET:-}" \
+            build 2>&1 | tee build.log; then
+            echo "=============== COMPILER ERRORS ==============="
+            grep -E "error:" build.log | sort -u | head -n 30
+            exit 1
+          fi
+
+      - name: Package IPA
+        script: |
+          APP="build/Release-iphoneos/LemuroidiOS.app"
+          test -d "$APP"
+          mkdir -p "$APP/Frameworks"
+          cp -R cores/*.framework "$APP/Frameworks/"
+          rm -rf Payload LemuroidiOS.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry LemuroidiOS.ipa Payload
+          ls -lh LemuroidiOS.ipa
+
+    artifacts:
+      - LemuroidiOS.ipa
