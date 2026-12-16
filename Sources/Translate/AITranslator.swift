@@ -11,7 +11,7 @@ enum AITranslator {
     }
 
     static let defaultModels: [TranslationProvider: String] = [
-        .gemini: "gemini-2.5-flash",
+        .gemini: "gemini-3.5-flash-lite",
         .claude: "claude-haiku-5-5",
     ]
 

@@ -110,7 +110,10 @@ enum TranslatorSettings {
     static func model(for provider: TranslationProvider) -> String {
         let saved = (UserDefaults.standard.string(forKey: modelKey(for: provider)) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return saved.isEmpty ? (AITranslator.defaultModels[provider] ?? "") : saved
+        // Models Google no longer offers to new users fall back to the current default.
+        let retired: Set<String> = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"]
+        if saved.isEmpty || retired.contains(saved) { return AITranslator.defaultModels[provider] ?? "" }
+        return saved
     }
 
     static func apiKey(for provider: TranslationProvider) -> String {
