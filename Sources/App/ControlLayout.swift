@@ -176,4 +176,5 @@ enum Shortcuts {
     static let loadKey = "shortcut.load"
     static let fastForwardKey = "shortcut.fastForward"
     static let screensKey = "shortcut.screens"
+    static let translateKey = "shortcut.translate"
 }

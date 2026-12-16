@@ -22,12 +22,12 @@ enum SyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notSignedIn:
-            return "Chưa đăng nhập"
+            return L("Chưa đăng nhập")
         case let .message(text):
             return text
         case let .http(operation, code, data):
             let body = String(data: data.prefix(300), encoding: .utf8) ?? ""
-            return "\(operation) lỗi \(code) \(body)"
+            return L("%@ lỗi %lld %@", operation, code, body)
         }
     }
 }
@@ -123,7 +123,7 @@ enum HTTP {
 
     /// POST application/x-www-form-urlencoded, returns the JSON body (whatever the status).
     static func form(_ url: String, _ params: [String: String]) async throws -> [String: Any] {
-        guard let target = URL(string: url) else { throw SyncError.message("URL không hợp lệ") }
+        guard let target = URL(string: url) else { throw SyncError.message(L("URL không hợp lệ")) }
         var request = URLRequest(url: target)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")

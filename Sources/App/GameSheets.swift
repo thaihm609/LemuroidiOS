@@ -26,7 +26,7 @@ struct StateSlotsView: View {
                                 Text(slot == Game.autoSlot ? "Tự lưu khi thoát game" : "Ô \(slot)")
                                     .font(.headline)
                                     .foregroundColor(.primary)
-                                Text(exists ? dateText(slot) : "Trống")
+                                Text(exists ? dateText(slot) : L("Trống"))
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -35,7 +35,7 @@ struct StateSlotsView: View {
                     .disabled(mode == .load && !exists)
                 }
             }
-            .navigationTitle(mode == .save ? "Lưu vào ô" : "Tải từ ô")
+            .navigationTitle(L(mode == .save ? "Lưu vào ô" : "Tải từ ô"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
