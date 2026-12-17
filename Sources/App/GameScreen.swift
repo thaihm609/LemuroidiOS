@@ -128,6 +128,7 @@ struct GameScreen: View {
                 }
 
                 TranslationOverlay(translator: translator, landscape: landscape)
+                    .offlineTranslationHost()
             }
             .animation(.easeOut(duration: 0.16), value: showMenu)
             .animation(.easeOut(duration: 0.16), value: translator.isActive)

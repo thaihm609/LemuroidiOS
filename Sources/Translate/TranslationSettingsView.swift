@@ -27,9 +27,20 @@ struct TranslationSettingsView: View {
                         Text(provider.name).tag(provider.rawValue)
                     }
                 }
-                SecureField("API key", text: $apiKey)
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
+                if provider.needsKey {
+                    SecureField("API key", text: $apiKey)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                }
+            }
+
+            if provider == .offline {
+                Section(footer: Text("Dịch ngay trên máy bằng Apple Translation, không cần API key và không gửi dữ liệu đi đâu. Lần đầu iOS sẽ hỏi tải gói ngôn ngữ (một lần), sau đó dùng được khi không có mạng. Chất lượng thường kém tự nhiên hơn AI. Cần iOS 18 trở lên.")) {
+                    if !OfflineTranslation.isSupported {
+                        Text("Máy này chưa có iOS 18 nên chưa dùng được dịch offline.")
+                            .foregroundColor(.red)
+                    }
+                }
             }
 
             if provider.isAI {
@@ -72,7 +83,7 @@ struct TranslationSettingsView: View {
                         if testing { ProgressView() }
                     }
                 }
-                .disabled(testing || apiKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(testing || (provider.needsKey && apiKey.trimmingCharacters(in: .whitespaces).isEmpty))
                 if let testResult {
                     Text(testResult)
                         .font(.footnote)
@@ -81,6 +92,7 @@ struct TranslationSettingsView: View {
             }
         }
         .navigationTitle("Dịch trong game")
+        .offlineTranslationHost()
         .onAppear {
             apiKey = TranslatorSettings.apiKey(for: provider)
             model = TranslatorSettings.model(for: provider)

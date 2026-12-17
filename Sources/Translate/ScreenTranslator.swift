@@ -34,7 +34,7 @@ final class ScreenTranslator: ObservableObject {
         let target = TranslatorSettings.target
         let languages = TranslatorSettings.source.vision
 
-        guard !apiKey.isEmpty else {
+        guard !apiKey.isEmpty || !provider.needsKey else {
             state = .failed(TranslatorError.missingKey.localizedDescription)
             return
         }
@@ -79,7 +79,7 @@ final class ScreenTranslator: ObservableObject {
                 for (index, text) in paragraphs.enumerated() {
                     if let own = glossary.exact(text) {
                         translated[index] = own
-                    } else if !provider.isAI, let protected = glossary.protected(text) {
+                    } else if provider.supportsMarkup, let protected = glossary.protected(text) {
                         marked[index] = protected
                         missing.append(index)
                     } else if let cached = self.cache[cacheKey(text)] {
@@ -126,7 +126,7 @@ final class ScreenTranslator: ObservableObject {
         let provider = TranslatorSettings.provider
         let apiKey = TranslatorSettings.apiKey(for: provider)
         let target = TranslatorSettings.target
-        let protected = provider.isAI ? nil : glossary.protected(fixed)
+        let protected = provider.supportsMarkup ? glossary.protected(fixed) : nil
         let result = try await TextTranslator.translate(
             [protected ?? fixed],
             provider: provider,

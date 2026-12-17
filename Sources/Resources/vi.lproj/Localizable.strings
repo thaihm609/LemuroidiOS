@@ -175,3 +175,9 @@
 "Nếu bạn tự sửa bản dịch, câu này được lưu vào từ điển và lần sau dùng đúng bản của bạn." = "Nếu bạn tự sửa bản dịch, câu này được lưu vào từ điển và lần sau dùng đúng bản của bạn.";
 "Khi app đọc ra chữ ở cột dưới, nó tự đổi thành chữ ở cột trên trước khi dịch." = "Khi app đọc ra chữ ở cột dưới, nó tự đổi thành chữ ở cột trên trước khi dịch.";
 "AI đọc thẳng ảnh màn hình và dịch theo ngữ cảnh nên câu văn tự nhiên hơn, đọc được cả font khó. Từ điển của bạn được gửi kèm để AI dùng đúng từ. Gemini có gói miễn phí tại aistudio.google.com; Claude tính phí theo lượng dùng tại console.anthropic.com. Mỗi lần dịch gửi một ảnh màn hình tới dịch vụ." = "AI đọc thẳng ảnh màn hình và dịch theo ngữ cảnh nên câu văn tự nhiên hơn, đọc được cả font khó. Từ điển của bạn được gửi kèm để AI dùng đúng từ. Gemini có gói miễn phí tại aistudio.google.com; Claude tính phí theo lượng dùng tại console.anthropic.com. Mỗi lần dịch gửi một ảnh màn hình tới dịch vụ.";
+"Offline (trên máy, iOS 18+)" = "Offline (trên máy, iOS 18+)";
+"Đang dịch dở, thử lại sau giây lát." = "Đang dịch dở, thử lại sau giây lát.";
+"Dịch offline không phản hồi. Mở lại game rồi thử lại." = "Dịch offline không phản hồi. Mở lại game rồi thử lại.";
+"Dịch offline cần iOS 18 trở lên." = "Dịch offline cần iOS 18 trở lên.";
+"Máy này chưa có iOS 18 nên chưa dùng được dịch offline." = "Máy này chưa có iOS 18 nên chưa dùng được dịch offline.";
+"Dịch ngay trên máy bằng Apple Translation, không cần API key và không gửi dữ liệu đi đâu. Lần đầu iOS sẽ hỏi tải gói ngôn ngữ (một lần), sau đó dùng được khi không có mạng. Chất lượng thường kém tự nhiên hơn AI. Cần iOS 18 trở lên." = "Dịch ngay trên máy bằng Apple Translation, không cần API key và không gửi dữ liệu đi đâu. Lần đầu iOS sẽ hỏi tải gói ngôn ngữ (một lần), sau đó dùng được khi không có mạng. Chất lượng thường kém tự nhiên hơn AI. Cần iOS 18 trở lên.";

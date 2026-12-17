@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Providers and languages
 
 enum TranslationProvider: String, CaseIterable, Identifiable {
-    case google, deepl, gemini, claude
+    case google, deepl, gemini, claude, offline
 
     var id: String { rawValue }
 
@@ -13,8 +13,15 @@ enum TranslationProvider: String, CaseIterable, Identifiable {
         case .deepl: return "DeepL"
         case .gemini: return "AI: Google Gemini"
         case .claude: return "AI: Claude (Anthropic)"
+        case .offline: return L("Offline (trên máy, iOS 18+)")
         }
     }
+
+    /// Offline translation needs no account.
+    var needsKey: Bool { self != .offline }
+
+    /// Glossary terms can be protected inside a line with markers (Google, DeepL).
+    var supportsMarkup: Bool { self == .google || self == .deepl }
 
     /// Language models read the screenshot and translate with context.
     var isAI: Bool { self == .gemini || self == .claude }
@@ -163,7 +170,7 @@ enum TextTranslator {
         apiKey: String,
         markup: Bool = false
     ) async throws -> [String] {
-        guard !apiKey.isEmpty else { throw TranslatorError.missingKey }
+        guard !apiKey.isEmpty || !provider.needsKey else { throw TranslatorError.missingKey }
         guard !texts.isEmpty else { return [] }
         // With `markup` the texts are already escaped and glossary terms are wrapped in <x>…</x>.
         let results: [String]
@@ -174,6 +181,8 @@ enum TextTranslator {
             // AI services get plain text; the glossary travels in the prompt (markers are removed).
             let plain = markup ? texts.map(Glossary.clean) : texts
             return try await AITranslator.translateTexts(plain, provider: provider, target: target, apiKey: apiKey)
+        case .offline:
+            return try await OfflineTranslation.translate(markup ? texts.map(Glossary.clean) : texts, target: target)
         }
         return markup ? results.map(Glossary.clean) : results
     }
