@@ -8,7 +8,18 @@ import Foundation
 final class GoogleDriveProvider: CloudProvider {
     let name = "Google Drive"
 
-    private let scope = "https://www.googleapis.com/auth/drive.appdata"
+    /// Normally the hidden app data folder (shared with Lemuroid Android). If Google refuses that scope for
+    /// the device flow, the provider falls back to `drive.file`: a visible "Lemuroid-saves" folder that
+    /// only this app can see, so saves sync between iOS devices but not with the Android app.
+    private static let appDataKey = "gdrive.useAppData"
+    private var useAppData: Bool {
+        get { UserDefaults.standard.object(forKey: Self.appDataKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.appDataKey) }
+    }
+    private var scope: String {
+        useAppData ? "https://www.googleapis.com/auth/drive.appdata" : "https://www.googleapis.com/auth/drive.file"
+    }
+    private var space: String { useAppData ? "appDataFolder" : "drive" }
     private let tokenURL = "https://oauth2.googleapis.com/token"
     private let api = "https://www.googleapis.com/drive/v3"
     private let uploadAPI = "https://www.googleapis.com/upload/drive/v3"
@@ -31,7 +42,12 @@ final class GoogleDriveProvider: CloudProvider {
             "scope": scope,
         ])
         if let error = json["error"] as? String {
-            throw SyncError.message((json["error_description"] as? String) ?? error)
+            let description = (json["error_description"] as? String) ?? error
+            if useAppData, description.localizedCaseInsensitiveContains("scope") {
+                useAppData = false
+                return try await requestDeviceCode()
+            }
+            throw SyncError.message(description)
         }
         guard let device = json["device_code"] as? String, let user = json["user_code"] as? String else {
             throw SyncError.message(L("Google trả về dữ liệu không hợp lệ"))
@@ -143,9 +159,10 @@ final class GoogleDriveProvider: CloudProvider {
     }
 
     private func folderID(_ name: String) async throws -> String {
+        let folderName = useAppData ? name : "Lemuroid-\(name)"
         guard let url = makeURL(api + "/files", [
-            "spaces": "appDataFolder",
-            "q": "name = '\(name)' and mimeType = '\(folderType)' and trashed = false",
+            "spaces": space,
+            "q": "name = '\(folderName)' and mimeType = '\(folderType)' and trashed = false",
             "fields": "files(id)",
         ]) else { throw SyncError.message(L("URL không hợp lệ")) }
         let (data, response) = try await send(URLRequest(url: url))
@@ -159,9 +176,9 @@ final class GoogleDriveProvider: CloudProvider {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "name": name,
+            "name": folderName,
             "mimeType": folderType,
-            "parents": ["appDataFolder"],
+            "parents": [useAppData ? "appDataFolder" : "root"],
         ])
         let (created, createdResponse) = try await send(request)
         try check(created, createdResponse, "create folder")
@@ -174,7 +191,7 @@ final class GoogleDriveProvider: CloudProvider {
         var pageToken: String?
         repeat {
             var query = [
-                "spaces": "appDataFolder",
+                "spaces": space,
                 "q": "'\(folderID)' in parents and trashed = false and mimeType = '\(binaryType)'",
                 "fields": "nextPageToken, files(id, name, size, appProperties, modifiedTime, md5Checksum)",
                 "pageSize": "500",
