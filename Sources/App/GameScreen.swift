@@ -247,7 +247,7 @@ struct GameScreen: View {
                     menuTile(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo", "gamecontroller.fill", active: showTouchControls) {
                         touchControlsOverride = !showTouchControls
                     }
-                    menuTile(videoModeTitle, videoModeIcon, active: smoothVideo || lcdVideo) {
+                    menuTile(LocalizedStringKey(videoModeTitle), videoModeIcon, active: smoothVideo || lcdVideo) {
                         cycleVideoMode()
                     }
                     menuTile("Chỉnh nút ảo", "arrow.up.and.down.and.arrow.left.and.right") {
