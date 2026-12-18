@@ -28,6 +28,7 @@ struct GameScreen: View {
     @State private var started = false
     @State private var touchControlsOverride: Bool?
     @AppStorage("smoothVideo") private var smoothVideo = false
+    @AppStorage("lcdVideo") private var lcdVideo = false
     @AppStorage(Shortcuts.saveKey) private var shortcutSave = true
     @AppStorage(Shortcuts.loadKey) private var shortcutLoad = true
     @AppStorage(Shortcuts.fastForwardKey) private var shortcutFastForward = true
@@ -57,7 +58,7 @@ struct GameScreen: View {
                 Color.black.ignoresSafeArea()
 
                 if landscape {
-                    EmulatorView(aspect: session.aspect, smooth: smoothVideo, touchScreen: game.system.hasTouchScreen)
+                    EmulatorView(aspect: session.aspect, smooth: smoothVideo, lcd: lcdVideo, touchScreen: game.system.hasTouchScreen)
                         .ignoresSafeArea()
                     if showTouchControls {
                         controls(landscape: true)
@@ -72,7 +73,7 @@ struct GameScreen: View {
                 } else {
                     let videoHeight = portraitVideoHeight(geo.size)
                     VStack(spacing: 0) {
-                        EmulatorView(aspect: session.aspect, smooth: smoothVideo, touchScreen: game.system.hasTouchScreen)
+                        EmulatorView(aspect: session.aspect, smooth: smoothVideo, lcd: lcdVideo, touchScreen: game.system.hasTouchScreen)
                             .frame(height: videoHeight)
                         // Portrait: menu sits in its own row under the picture, never on top of it.
                         HStack {
@@ -155,6 +156,7 @@ struct GameScreen: View {
             }
         }
         .onChange(of: showMenu) { _ in session.setPaused(isPausedByUI) }
+        .onChange(of: editingControls) { _ in session.setPaused(isPausedByUI) }
         .onChange(of: translator.isActive) { _ in session.setPaused(isPausedByUI) }
         .onChange(of: sheet?.id) { _ in session.setPaused(isPausedByUI) }
         .sheet(item: $sheet) { item in
@@ -182,6 +184,27 @@ struct GameScreen: View {
     }
 
     // MARK: Pause menu
+
+    /// Picture filter: pixel → smooth → LCD grid → pixel.
+    private var videoModeTitle: String {
+        lcdVideo ? "Hình LCD" : (smoothVideo ? "Hình mịn" : "Hình pixel")
+    }
+
+    private var videoModeIcon: String {
+        lcdVideo ? "rectangle.split.3x3" : (smoothVideo ? "drop.fill" : "square.grid.3x3.fill")
+    }
+
+    private func cycleVideoMode() {
+        if lcdVideo {
+            lcdVideo = false
+            smoothVideo = false
+        } else if smoothVideo {
+            smoothVideo = false
+            lcdVideo = true
+        } else {
+            smoothVideo = true
+        }
+    }
 
     private func pauseMenu(landscape: Bool) -> some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: landscape ? 4 : 3)
@@ -224,8 +247,8 @@ struct GameScreen: View {
                     menuTile(showTouchControls ? "Ẩn nút ảo" : "Hiện nút ảo", "gamecontroller.fill", active: showTouchControls) {
                         touchControlsOverride = !showTouchControls
                     }
-                    menuTile(smoothVideo ? "Hình mịn" : "Hình pixel", smoothVideo ? "drop.fill" : "square.grid.3x3.fill", active: smoothVideo) {
-                        smoothVideo.toggle()
+                    menuTile(videoModeTitle, videoModeIcon, active: smoothVideo || lcdVideo) {
+                        cycleVideoMode()
                     }
                     menuTile("Chỉnh nút ảo", "arrow.up.and.down.and.arrow.left.and.right") {
                         showMenu = false

@@ -10,6 +10,9 @@ struct StateSlotsView: View {
     let onPick: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @State private var refresh = 0
+    @State private var pendingDelete: Int?
+    @State private var deleteError: String?
 
     var body: some View {
         NavigationView {
@@ -33,7 +36,33 @@ struct StateSlotsView: View {
                         }
                     }
                     .disabled(mode == .load && !exists)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        if exists {
+                            Button(role: .destructive) { pendingDelete = slot } label: {
+                                Label(L("Xoá"), systemImage: "trash")
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        if exists {
+                            Button(role: .destructive) { pendingDelete = slot } label: {
+                                Label(L("Xoá ô này"), systemImage: "trash")
+                            }
+                        }
+                    }
                 }
+            }
+            .id(refresh)
+            .alert(item: Binding(
+                get: { pendingDelete.map { SlotRef(slot: $0) } },
+                set: { pendingDelete = $0?.slot }
+            )) { ref in
+                Alert(
+                    title: Text(L("Xoá save state này?")),
+                    message: Text(L("Sẽ xoá trên iPhone và trên đám mây (nếu đã đăng nhập). Không khôi phục được.")),
+                    primaryButton: .destructive(Text(L("Xoá"))) { delete(ref.slot) },
+                    secondaryButton: .cancel(Text(L("Huỷ")))
+                )
             }
             .navigationTitle(L(mode == .save ? "Lưu vào ô" : "Tải từ ô"))
             .navigationBarTitleDisplayMode(.inline)
@@ -44,6 +73,22 @@ struct StateSlotsView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private struct SlotRef: Identifiable {
+        let slot: Int
+        var id: Int { slot }
+    }
+
+    private func delete(_ slot: Int) {
+        Task {
+            do {
+                try await SyncManager.shared.deleteState(of: game, slot: slot)
+            } catch {
+                deleteError = error.localizedDescription
+            }
+            refresh += 1
+        }
     }
 
     /// Loading also offers the auto save (written when leaving the game, here or on Android).

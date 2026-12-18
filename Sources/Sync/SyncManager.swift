@@ -197,6 +197,30 @@ final class SyncManager: ObservableObject {
         }
     }
 
+    /// Deletes one save state slot (state, metadata and screenshot) here and in the cloud accounts.
+    /// Cloud first, like `deleteSaves`, so the next sync does not bring it back.
+    func deleteState(of game: Game, slot: Int) async throws {
+        let core = game.system.stateFolder
+        let name = slot == Game.autoSlot ? "\(game.fileName).state" : "\(game.fileName).slot\(slot)"
+        var targets: [(remote: String, local: URL, paths: [String])] = [
+            ("states", Paths.states, ["\(core)/\(name)", "\(core)/\(name).metadata"]),
+        ]
+        if slot != Game.autoSlot {
+            targets.append(("state-previews", Paths.statePreviews, ["\(core)/\(game.fileName).slot\(slot).jpg"]))
+        }
+        for provider in providers where provider.isAvailable && provider.isSignedIn && provider.syncsStates {
+            for target in targets {
+                try await provider.delete(remoteFolder: target.remote, paths: target.paths)
+            }
+        }
+        let fm = FileManager.default
+        for target in targets {
+            for path in target.paths {
+                try? fm.removeItem(at: target.local.appendingPathComponent(path))
+            }
+        }
+    }
+
     private func appendLog(_ lines: [String], title: String) {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss"

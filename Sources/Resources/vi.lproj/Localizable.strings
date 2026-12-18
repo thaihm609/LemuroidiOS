@@ -181,3 +181,8 @@
 "Dịch offline cần iOS 18 trở lên." = "Dịch offline cần iOS 18 trở lên.";
 "Máy này chưa có iOS 18 nên chưa dùng được dịch offline." = "Máy này chưa có iOS 18 nên chưa dùng được dịch offline.";
 "Dịch ngay trên máy bằng Apple Translation, không cần API key và không gửi dữ liệu đi đâu. Lần đầu iOS sẽ hỏi tải gói ngôn ngữ (một lần), sau đó dùng được khi không có mạng. Chất lượng thường kém tự nhiên hơn AI. Cần iOS 18 trở lên." = "Dịch ngay trên máy bằng Apple Translation, không cần API key và không gửi dữ liệu đi đâu. Lần đầu iOS sẽ hỏi tải gói ngôn ngữ (một lần), sau đó dùng được khi không có mạng. Chất lượng thường kém tự nhiên hơn AI. Cần iOS 18 trở lên.";
+"Hình LCD" = "Hình LCD";
+"Hình LCD (lưới điểm ảnh như màn hình máy cầm tay)" = "Hình LCD (lưới điểm ảnh như màn hình máy cầm tay)";
+"Xoá ô này" = "Xoá ô này";
+"Xoá save state này?" = "Xoá save state này?";
+"Sẽ xoá trên iPhone và trên đám mây (nếu đã đăng nhập). Không khôi phục được." = "Sẽ xoá trên iPhone và trên đám mây (nếu đã đăng nhập). Không khôi phục được.";

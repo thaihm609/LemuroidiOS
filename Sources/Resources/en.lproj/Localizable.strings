@@ -181,3 +181,8 @@
 "Dịch offline cần iOS 18 trở lên." = "Offline translation needs iOS 18 or later.";
 "Máy này chưa có iOS 18 nên chưa dùng được dịch offline." = "This device does not have iOS 18, so offline translation is not available.";
 "Dịch ngay trên máy bằng Apple Translation, không cần API key và không gửi dữ liệu đi đâu. Lần đầu iOS sẽ hỏi tải gói ngôn ngữ (một lần), sau đó dùng được khi không có mạng. Chất lượng thường kém tự nhiên hơn AI. Cần iOS 18 trở lên." = "Translates on the device with Apple Translation: no API key and nothing is sent anywhere. The first time, iOS asks to download the language pack (once); after that it works without a connection. Quality is usually less natural than AI. Needs iOS 18 or later.";
+"Hình LCD" = "LCD picture";
+"Hình LCD (lưới điểm ảnh như màn hình máy cầm tay)" = "LCD picture (pixel grid like a handheld screen)";
+"Xoá ô này" = "Delete this slot";
+"Xoá save state này?" = "Delete this save state?";
+"Sẽ xoá trên iPhone và trên đám mây (nếu đã đăng nhập). Không khôi phục được." = "It is deleted on this iPhone and in the cloud (if signed in). This cannot be undone.";

@@ -29,6 +29,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var sync = SyncManager.shared
     @AppStorage("smoothVideo") private var smoothVideo = false
+    @AppStorage("lcdVideo") private var lcdVideo = false
     @AppStorage("autoSaveState") private var autoSaveState = true
     @AppStorage(FastForward.speedKey) private var fastForwardSpeed = FastForward.defaultSpeed
     @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.system.rawValue
@@ -131,6 +132,7 @@ struct SettingsView: View {
 
                 Section(header: Text("Hình ảnh")) {
                     Toggle("Hình mịn (lọc làm mượt)", isOn: $smoothVideo)
+                    Toggle("Hình LCD (lưới điểm ảnh như màn hình máy cầm tay)", isOn: $lcdVideo)
                 }
 
                 Section(header: Text("Thư mục")) {
