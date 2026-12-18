@@ -2,7 +2,7 @@ name: Build iOS IPA (SideStore)
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feature/translator-on-sync]
   workflow_dispatch:
 
 permissions:
