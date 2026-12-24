@@ -362,19 +362,6 @@ final class EmulatorSession: ObservableObject {
 
     // MARK: Nintendo DS screens
 
-    static let portraitLayoutKey = "ds.layout.portrait"
-    static let landscapeLayoutKey = "ds.layout.landscape"
-
-    /// Applies the layout the player chose for this orientation (side by side when turned sideways…).
-    func applyOrientationLayout(landscape: Bool) {
-        guard isRunning, let option = screenLayoutOption() else { return }
-        let key = landscape ? Self.landscapeLayoutKey : Self.portraitLayoutKey
-        let fallback = landscape ? "left-right" : ""
-        let wanted = UserDefaults.standard.string(forKey: key) ?? fallback
-        guard !wanted.isEmpty, option.values.contains(wanted), option.current != wanted else { return }
-        setCoreOption(option.key, wanted)
-    }
-
     /// The core's screen layout option (melonDS or DeSmuME), if the running core has one.
     func screenLayoutOption() -> CoreOption? {
         // melonDS DS (what Lemuroid Android ships as "melonds"), old melonDS, DeSmuME.
@@ -408,13 +395,12 @@ final class EmulatorSession: ObservableObject {
     }
 
     /// Quick switch: both screens → top only → bottom only → large top → large bottom → both screens.
-    func cycleScreenLayout(landscape: Bool = false) {
+    func cycleScreenLayout() {
         guard let option = screenLayoutOption() else {
             show("Core này không đổi được bố cục màn hình")
             return
         }
-        let sides = landscape ? ["left-right", "left/right", "right-left", "right/left"] : []
-        let order = sides + [
+        let order = [
             "top-bottom", "top/bottom", "top", "top only", "bottom", "bottom only",
             "hybrid-top", "hybrid top", "hybrid/top", "hybrid-bottom", "hybrid bottom", "hybrid/bottom",
         ]

@@ -190,11 +190,3 @@
 "Tắt tiếng" = "Mute";
 "Đã tắt tiếng" = "Sound off";
 "Đã bật tiếng" = "Sound on";
-"Kích thước hình" = "Picture size";
-"Tự đổi theo hướng xoay" = "Change with orientation";
-"Mỗi khi xoay máy, game dùng bố cục bạn chọn cho hướng đó. Ví dụ xoay ngang thì hai màn hình nằm cạnh nhau." = "When you rotate the device, the game uses the layout you picked for that orientation. For example, side by side when held sideways.";
-"Khi cầm dọc" = "Held upright";
-"Khi xoay ngang" = "Held sideways";
-"Không đổi" = "No change";
-"Kéo để thu nhỏ hoặc phóng to hình. Trên 100% hình sẽ bị cắt mép nếu vượt khung." = "Drag to shrink or enlarge the picture. Above 100% the edges are cut off if it goes past the screen.";
-"Đặt lại" = "Reset";
