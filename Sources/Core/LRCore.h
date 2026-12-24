@@ -26,6 +26,7 @@ float lr_get_aspect(void);
 /// Starts the emulation thread and audio output.
 bool lr_start(void);
 void lr_set_paused(bool paused);
+void lr_set_muted(bool muted);
 void lr_set_fast_forward(bool enabled);
 /// Stops everything and unloads the game and the core. Safe to call at any point.
 void lr_stop(void);

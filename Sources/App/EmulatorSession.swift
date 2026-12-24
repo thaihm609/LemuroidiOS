@@ -33,6 +33,7 @@ enum FastForward {
 @MainActor
 final class EmulatorSession: ObservableObject {
     @Published private(set) var isRunning = false
+    @Published private(set) var isMuted = UserDefaults.standard.bool(forKey: "audioMuted")
     @Published private(set) var aspect: CGFloat = 4.0 / 3.0
     @Published private(set) var hasHardwareController = false
     @Published var toast: String?
@@ -107,6 +108,7 @@ final class EmulatorSession: ObservableObject {
 
         self.game = game
         isRunning = true
+        lr_set_muted(isMuted)
         UIApplication.shared.isIdleTimerDisabled = true
         switch resume {
         case .resumed: show("Tiếp tục từ lần chơi trước")
@@ -351,7 +353,27 @@ final class EmulatorSession: ObservableObject {
         if value > 0, abs(value - aspect) > 0.001 { aspect = value }
     }
 
+    func setMuted(_ muted: Bool) {
+        isMuted = muted
+        UserDefaults.standard.set(muted, forKey: "audioMuted")
+        lr_set_muted(muted)
+        show(muted ? L("Đã tắt tiếng") : L("Đã bật tiếng"))
+    }
+
     // MARK: Nintendo DS screens
+
+    static let portraitLayoutKey = "ds.layout.portrait"
+    static let landscapeLayoutKey = "ds.layout.landscape"
+
+    /// Applies the layout the player chose for this orientation (side by side when turned sideways…).
+    func applyOrientationLayout(landscape: Bool) {
+        guard isRunning, let option = screenLayoutOption() else { return }
+        let key = landscape ? Self.landscapeLayoutKey : Self.portraitLayoutKey
+        let fallback = landscape ? "left-right" : ""
+        let wanted = UserDefaults.standard.string(forKey: key) ?? fallback
+        guard !wanted.isEmpty, option.values.contains(wanted), option.current != wanted else { return }
+        setCoreOption(option.key, wanted)
+    }
 
     /// The core's screen layout option (melonDS or DeSmuME), if the running core has one.
     func screenLayoutOption() -> CoreOption? {
@@ -386,12 +408,13 @@ final class EmulatorSession: ObservableObject {
     }
 
     /// Quick switch: both screens → top only → bottom only → large top → large bottom → both screens.
-    func cycleScreenLayout() {
+    func cycleScreenLayout(landscape: Bool = false) {
         guard let option = screenLayoutOption() else {
             show("Core này không đổi được bố cục màn hình")
             return
         }
-        let order = [
+        let sides = landscape ? ["left-right", "left/right", "right-left", "right/left"] : []
+        let order = sides + [
             "top-bottom", "top/bottom", "top", "top only", "bottom", "bottom only",
             "hybrid-top", "hybrid top", "hybrid/top", "hybrid-bottom", "hybrid bottom", "hybrid/bottom",
         ]

@@ -29,6 +29,9 @@ struct GameScreen: View {
     @State private var touchControlsOverride: Bool?
     @AppStorage("smoothVideo") private var smoothVideo = false
     @AppStorage("lcdVideo") private var lcdVideo = false
+    @AppStorage("pictureScale.portrait") private var scalePortrait = 1.0
+    @AppStorage("pictureScale.landscape") private var scaleLandscape = 1.0
+    @State private var isLandscape = false
     @AppStorage(Shortcuts.saveKey) private var shortcutSave = true
     @AppStorage(Shortcuts.loadKey) private var shortcutLoad = true
     @AppStorage(Shortcuts.fastForwardKey) private var shortcutFastForward = true
@@ -58,7 +61,7 @@ struct GameScreen: View {
                 Color.black.ignoresSafeArea()
 
                 if landscape {
-                    EmulatorView(aspect: session.aspect, smooth: smoothVideo, lcd: lcdVideo, touchScreen: game.system.hasTouchScreen)
+                    EmulatorView(aspect: session.aspect, smooth: smoothVideo, lcd: lcdVideo, scale: CGFloat(scaleLandscape), touchScreen: game.system.hasTouchScreen)
                         .ignoresSafeArea()
                     if showTouchControls {
                         controls(landscape: true)
@@ -73,7 +76,7 @@ struct GameScreen: View {
                 } else {
                     let videoHeight = portraitVideoHeight(geo.size)
                     VStack(spacing: 0) {
-                        EmulatorView(aspect: session.aspect, smooth: smoothVideo, lcd: lcdVideo, touchScreen: game.system.hasTouchScreen)
+                        EmulatorView(aspect: session.aspect, smooth: smoothVideo, lcd: lcdVideo, scale: CGFloat(scalePortrait), touchScreen: game.system.hasTouchScreen)
                             .frame(height: videoHeight)
                         // Portrait: menu sits in its own row under the picture, never on top of it.
                         HStack {
@@ -133,6 +136,14 @@ struct GameScreen: View {
             }
             .animation(.easeOut(duration: 0.16), value: showMenu)
             .animation(.easeOut(duration: 0.16), value: translator.isActive)
+            .onAppear { isLandscape = landscape }
+            .onChange(of: landscape) { value in
+                isLandscape = value
+                session.applyOrientationLayout(landscape: value)
+            }
+        }
+        .onChange(of: session.isRunning) { running in
+            if running { session.applyOrientationLayout(landscape: isLandscape) }
         }
         .statusBarHidden(true)
         .onAppear(perform: startIfNeeded)
@@ -255,8 +266,13 @@ struct GameScreen: View {
                         selectedGroup = nil
                         editingControls = true
                     }
+                    menuTile(session.isMuted ? "Bật tiếng" : "Tắt tiếng", session.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", active: session.isMuted) {
+                        session.setMuted(!session.isMuted)
+                    }
                     if game.system.hasTouchScreen {
                         menuTile("Màn hình DS", "rectangle.split.1x2") { openSheet(.screens) }
+                    } else {
+                        menuTile("Kích thước hình", "arrow.up.left.and.arrow.down.right") { openSheet(.screens) }
                     }
                     menuTile("Khởi động lại", "arrow.counterclockwise") {
                         session.reset()
@@ -473,7 +489,7 @@ struct GameScreen: View {
                     }
                 }
                 if showScreens {
-                    ShortcutKey(icon: "rectangle.split.1x2", label: "Màn hình") { session.cycleScreenLayout() }
+                    ShortcutKey(icon: "rectangle.split.1x2", label: "Màn hình") { session.cycleScreenLayout(landscape: landscape) }
                 }
             }
             .opacity(landscape ? 0.8 : 1)

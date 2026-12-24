@@ -318,6 +318,9 @@ static _Atomic size_t ring_write = 0;
 static _Atomic size_t ring_read = 0;
 static AudioComponentInstance audio_unit = NULL;
 static bool audio_ok = false;
+static _Atomic bool audio_muted = false;
+
+void lr_set_muted(bool muted) { atomic_store(&audio_muted, muted); }
 
 static size_t ring_fill(void) {
     return atomic_load_explicit(&ring_write, memory_order_acquire) -
@@ -357,6 +360,7 @@ static OSStatus render_cb(void *ref, AudioUnitRenderActionFlags *flags, const Au
         out[i * 2 + 1] = ring[idx * 2 + 1];
     }
     if (n < frames) memset(out + n * 2, 0, (frames - n) * 4);
+    if (atomic_load_explicit(&audio_muted, memory_order_relaxed)) memset(out, 0, (size_t)frames * 4);
     atomic_store_explicit(&ring_read, r + n, memory_order_release);
     return noErr;
 }

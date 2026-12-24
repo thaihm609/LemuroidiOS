@@ -6,6 +6,8 @@ struct EmulatorView: UIViewRepresentable {
     var aspect: CGFloat
     var smooth: Bool
     var lcd = false
+    /// Picture size relative to "fit" (1 = fill as much as the aspect ratio allows).
+    var scale: CGFloat = 1
     /// Touches on the picture go to the core as a libretro pointer (Nintendo DS lower screen).
     var touchScreen = false
 
@@ -17,6 +19,7 @@ struct EmulatorView: UIViewRepresentable {
         view.aspect = aspect
         view.smooth = smooth
         view.lcd = lcd
+        view.scale = scale
         view.isUserInteractionEnabled = touchScreen
     }
 }
@@ -24,6 +27,10 @@ struct EmulatorView: UIViewRepresentable {
 final class EmulatorUIView: UIView {
     var aspect: CGFloat = 4.0 / 3.0 {
         didSet { if aspect != oldValue { setNeedsLayout() } }
+    }
+
+    var scale: CGFloat = 1 {
+        didSet { if scale != oldValue { setNeedsLayout() } }
     }
 
     var smooth = false {
@@ -53,6 +60,7 @@ final class EmulatorUIView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
+        clipsToBounds = true
         isUserInteractionEnabled = false
         imageLayer.magnificationFilter = .nearest
         imageLayer.minificationFilter = .linear
@@ -92,6 +100,8 @@ final class EmulatorUIView: UIView {
             height = bounds.height
             width = height * aspect
         }
+        width *= scale
+        height *= scale
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         imageLayer.frame = CGRect(

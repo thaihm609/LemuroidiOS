@@ -181,38 +181,58 @@ struct CoreOptionsView: View {
 struct ScreenLayoutView: View {
     @ObservedObject var session: EmulatorSession
     @State private var option: CoreOption?
+    @AppStorage("pictureScale.portrait") private var scalePortrait = 1.0
+    @AppStorage("pictureScale.landscape") private var scaleLandscape = 1.0
+    @AppStorage(EmulatorSession.portraitLayoutKey) private var portraitLayout = ""
+    @AppStorage(EmulatorSession.landscapeLayoutKey) private var landscapeLayout = "left-right"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationView {
-            Group {
+            List {
                 if let option {
-                    List {
-                        Section(footer: Text("Chỉ một màn hình thì hình to và rõ hơn. Chạm vào hình vẫn điều khiển màn hình dưới khi nó đang hiện.")) {
-                            ForEach(option.values, id: \.self) { value in
-                                Button {
-                                    session.setCoreOption(option.key, value)
-                                    dismiss()
-                                } label: {
-                                    HStack {
-                                        Text(EmulatorSession.screenLayoutName(value))
-                                            .foregroundColor(.primary)
-                                        Spacer()
-                                        if value == option.current {
-                                            Image(systemName: "checkmark").foregroundColor(Theme.accent)
-                                        }
+                    Section(footer: Text("Chỉ một màn hình thì hình to và rõ hơn. Chạm vào hình vẫn điều khiển màn hình dưới khi nó đang hiện.")) {
+                        ForEach(option.values, id: \.self) { value in
+                            Button {
+                                session.setCoreOption(option.key, value)
+                                dismiss()
+                            } label: {
+                                HStack {
+                                    Text(EmulatorSession.screenLayoutName(value))
+                                        .foregroundColor(.primary)
+                                    Spacer()
+                                    if value == option.current {
+                                        Image(systemName: "checkmark").foregroundColor(Theme.accent)
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    Text("Core này không có tuỳ chọn bố cục màn hình.")
-                        .foregroundColor(.secondary)
-                        .padding()
+
+                    Section(
+                        header: Text("Tự đổi theo hướng xoay"),
+                        footer: Text("Mỗi khi xoay máy, game dùng bố cục bạn chọn cho hướng đó. Ví dụ xoay ngang thì hai màn hình nằm cạnh nhau.")
+                    ) {
+                        Picker("Khi cầm dọc", selection: $portraitLayout) {
+                            Text("Không đổi").tag("")
+                            ForEach(option.values, id: \.self) { Text(EmulatorSession.screenLayoutName($0)).tag($0) }
+                        }
+                        Picker("Khi xoay ngang", selection: $landscapeLayout) {
+                            Text("Không đổi").tag("")
+                            ForEach(option.values, id: \.self) { Text(EmulatorSession.screenLayoutName($0)).tag($0) }
+                        }
+                    }
+                }
+
+                Section(
+                    header: Text("Kích thước hình"),
+                    footer: Text("Kéo để thu nhỏ hoặc phóng to hình. Trên 100% hình sẽ bị cắt mép nếu vượt khung.")
+                ) {
+                    scaleRow("Khi cầm dọc", value: $scalePortrait)
+                    scaleRow("Khi xoay ngang", value: $scaleLandscape)
                 }
             }
-            .navigationTitle("Màn hình DS")
+            .navigationTitle(option == nil ? LocalizedStringKey("Kích thước hình") : LocalizedStringKey("Màn hình DS"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -222,5 +242,20 @@ struct ScreenLayoutView: View {
         }
         .navigationViewStyle(.stack)
         .onAppear { option = session.screenLayoutOption() }
+    }
+
+    private func scaleRow(_ title: LocalizedStringKey, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text("\(Int((value.wrappedValue * 100).rounded()))%")
+                    .foregroundColor(.secondary)
+                Button("Đặt lại") { value.wrappedValue = 1 }
+                    .buttonStyle(.borderless)
+                    .disabled(abs(value.wrappedValue - 1) < 0.01)
+            }
+            Slider(value: value, in: 0.5...1.4, step: 0.05)
+        }
     }
 }
