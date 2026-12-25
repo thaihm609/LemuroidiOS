@@ -55,8 +55,16 @@ final class EmulatorSession: ObservableObject {
     private var toastTask: DispatchWorkItem?
     private let hardware = HardwareInput()
 
+    /// Closing the core (unload, deinit) can take long or even hang in some cores; it runs here so the
+    /// app stays responsive. A new game waits for it to end.
+    private static let teardownQueue = DispatchQueue(label: "lemuroid.teardown")
+    private static let teardownGroup = DispatchGroup()
+
     func start(_ game: Game) throws {
         guard !isRunning else { return }
+        if Self.teardownGroup.wait(timeout: .now() + 5) == .timedOut {
+            throw EmulatorError.failed(L("Game trước vẫn đang đóng, thử lại sau giây lát."))
+        }
         guard let coreURL = game.system.coreURL else {
             throw EmulatorError.coreMissing(game.system.coreName)
         }
@@ -221,11 +229,15 @@ final class EmulatorSession: ObservableObject {
         if Self.autoSaveEnabled, !keepAutoSave, let game {
             _ = writeState(game, slot: Game.autoSlot)
         }
-        lr_stop()
         PlayingGameFiles.shared.set(nil)
-        // Temporary copies of the game (unzipped ROM, cloud copy) only take space once it is closed.
-        try? FileManager.default.removeItem(at: Paths.unzipped)
-        try? FileManager.default.removeItem(at: Paths.cloudCache)
+        Self.teardownGroup.enter()
+        Self.teardownQueue.async {
+            lr_stop()
+            // Temporary copies of the game (unzipped ROM, cloud copy) only take space once it is closed.
+            try? FileManager.default.removeItem(at: Paths.unzipped)
+            try? FileManager.default.removeItem(at: Paths.cloudCache)
+            Self.teardownGroup.leave()
+        }
         isRunning = false
         isFastForward = false
         game = nil
