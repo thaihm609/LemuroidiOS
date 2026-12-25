@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import UIKit
 
@@ -109,6 +110,7 @@ final class EmulatorSession: ObservableObject {
         self.game = game
         isRunning = true
         lr_set_muted(isMuted)
+        observeAudioSession()
         UIApplication.shared.isIdleTimerDisabled = true
         switch resume {
         case .resumed: show("Tiếp tục từ lần chơi trước")
@@ -351,6 +353,37 @@ final class EmulatorSession: ObservableObject {
         guard isRunning else { return }
         let value = CGFloat(lr_get_aspect())
         if value > 0, abs(value - aspect) > 0.001 { aspect = value }
+    }
+
+    private static var audioObserversAdded = false
+
+    /// After a call, Siri, an alarm, a headphone change or an audio server reset the output can stay
+    /// silent; bring it back.
+    private func observeAudioSession() {
+        guard !Self.audioObserversAdded else { return }
+        Self.audioObserversAdded = true
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        func restart() {
+            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? session.setActive(true)
+            lr_audio_restart()
+        }
+        center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if raw == AVAudioSession.InterruptionType.ended.rawValue { restart() }
+        }
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { _ in
+            restart()
+        }
+        center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let reason = raw.flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+            if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable { restart() }
+        }
+        center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            restart()
+        }
     }
 
     func setMuted(_ muted: Bool) {

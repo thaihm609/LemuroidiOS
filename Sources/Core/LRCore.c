@@ -2,6 +2,7 @@
 #include "libretro_min.h"
 
 #include <AudioToolbox/AudioToolbox.h>
+#include <dispatch/dispatch.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -317,7 +318,7 @@ static int16_t ring[RING_FRAMES * 2];
 static _Atomic size_t ring_write = 0;
 static _Atomic size_t ring_read = 0;
 static AudioComponentInstance audio_unit = NULL;
-static bool audio_ok = false;
+static _Atomic bool audio_ok = false;
 static _Atomic bool audio_muted = false;
 
 void lr_set_muted(bool muted) { atomic_store(&audio_muted, muted); }
@@ -346,9 +347,14 @@ static void audio_sample_cb(int16_t left, int16_t right) {
     audio_batch_cb(s, 1);
 }
 
+static uint64_t now_ns(void);
+static _Atomic uint64_t last_render_ns;
+static _Atomic bool running;
+
 static OSStatus render_cb(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts,
                           UInt32 bus, UInt32 frames, AudioBufferList *io) {
     (void)ref; (void)flags; (void)ts; (void)bus;
+    atomic_store_explicit(&last_render_ns, now_ns(), memory_order_relaxed);
     int16_t *out = (int16_t *)io->mBuffers[0].mData;
     size_t r = atomic_load_explicit(&ring_read, memory_order_relaxed);
     size_t w = atomic_load_explicit(&ring_write, memory_order_acquire);
@@ -365,23 +371,43 @@ static OSStatus render_cb(void *ref, AudioUnitRenderActionFlags *flags, const Au
     return noErr;
 }
 
-static void audio_start(double sample_rate) {
-    atomic_store(&ring_write, 0);
-    atomic_store(&ring_read, 0);
-    audio_ok = false;
+// All audio unit work (start, stop, restart) runs on one serial queue. Starting or stopping the
+// RemoteIO unit can block for a long time when the system audio server misbehaves (after an
+// interruption, a route change or a media services reset); doing it on the main thread froze the app
+// when leaving a game.
+static dispatch_queue_t audio_queue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("lemuroid.audio", DISPATCH_QUEUE_SERIAL);
+    });
+    return queue;
+}
 
+static double audio_rate = 44100.0;
+static _Atomic uint64_t last_restart_ns = 0;
+
+static uint64_t now_ns(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
+
+static void audio_unit_teardown(AudioComponentInstance unit) {
+    if (!unit) return;
+    AudioOutputUnitStop(unit);
+    AudioUnitUninitialize(unit);
+    AudioComponentInstanceDispose(unit);
+}
+
+// Runs on the audio queue.
+static void audio_unit_create(void) {
     AudioComponentDescription desc = {0};
     desc.componentType = kAudioUnitType_Output;
     desc.componentSubType = kAudioUnitSubType_RemoteIO;
     desc.componentManufacturer = kAudioUnitManufacturer_Apple;
     AudioComponent comp = AudioComponentFindNext(NULL, &desc);
-    if (!comp || AudioComponentInstanceNew(comp, &audio_unit) != noErr) {
-        audio_unit = NULL;
-        return;
-    }
+    AudioComponentInstance unit = NULL;
+    if (!comp || AudioComponentInstanceNew(comp, &unit) != noErr) return;
 
     AudioStreamBasicDescription fmt = {0};
-    fmt.mSampleRate = sample_rate > 0 ? sample_rate : 44100.0;
+    fmt.mSampleRate = audio_rate > 0 ? audio_rate : 44100.0;
     fmt.mFormatID = kAudioFormatLinearPCM;
     fmt.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked;
     fmt.mChannelsPerFrame = 2;
@@ -391,27 +417,52 @@ static void audio_start(double sample_rate) {
     fmt.mBytesPerPacket = 4;
 
     AURenderCallbackStruct cb = {render_cb, NULL};
-    if (AudioUnitSetProperty(audio_unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0,
+    if (AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0,
                              &fmt, sizeof(fmt)) != noErr ||
-        AudioUnitSetProperty(audio_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0,
+        AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0,
                              &cb, sizeof(cb)) != noErr ||
-        AudioUnitInitialize(audio_unit) != noErr || AudioOutputUnitStart(audio_unit) != noErr) {
+        AudioUnitInitialize(unit) != noErr || AudioOutputUnitStart(unit) != noErr) {
         fprintf(stderr, "[LRCore] audio output could not start\n");
-        AudioComponentInstanceDispose(audio_unit);
-        audio_unit = NULL;
+        AudioComponentInstanceDispose(unit);
         return;
     }
-    audio_ok = true;
+    audio_unit = unit;
+    atomic_store(&last_render_ns, now_ns());
+    atomic_store(&audio_ok, true);
+}
+
+static void audio_start(double sample_rate) {
+    atomic_store(&ring_write, 0);
+    atomic_store(&ring_read, 0);
+    atomic_store(&audio_ok, false);
+    audio_rate = sample_rate > 0 ? sample_rate : 44100.0;
+    dispatch_async(audio_queue(), ^{
+        audio_unit_teardown(audio_unit);
+        audio_unit = NULL;
+        audio_unit_create();
+    });
 }
 
 static void audio_stop(void) {
-    if (audio_unit) {
-        AudioOutputUnitStop(audio_unit);
-        AudioUnitUninitialize(audio_unit);
-        AudioComponentInstanceDispose(audio_unit);
+    atomic_store(&audio_ok, false);
+    dispatch_async(audio_queue(), ^{
+        AudioComponentInstance unit = audio_unit;
         audio_unit = NULL;
-    }
-    audio_ok = false;
+        audio_unit_teardown(unit);
+    });
+}
+
+/// Recreates the audio output (after an interruption, route change or when it stalls).
+void lr_audio_restart(void) {
+    if (!atomic_load(&running)) return;
+    atomic_store(&last_restart_ns, now_ns());
+    atomic_store(&audio_ok, false);
+    dispatch_async(audio_queue(), ^{
+        AudioComponentInstance unit = audio_unit;
+        audio_unit = NULL;
+        audio_unit_teardown(unit);
+        if (atomic_load(&running)) audio_unit_create();
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -686,8 +737,6 @@ static _Atomic bool paused = false;
 static _Atomic bool fast_forward = false;
 static _Atomic int fast_forward_percent = 200;  // speed while fast-forwarding, in % of normal
 
-static uint64_t now_ns(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
-
 static void sleep_ns(uint64_t ns) {
     struct timespec ts = {(time_t)(ns / 1000000000ULL), (long)(ns % 1000000000ULL)};
     nanosleep(&ts, NULL);
@@ -726,7 +775,18 @@ static void *emu_loop(void *arg) {
         }
 
         // Let audio drive the pace when the device consumes slower than we produce.
-        while (!fast && audio_ok && ring_fill() > high_water && atomic_load(&running) && !atomic_load(&paused)) {
+        // Only while the audio output is really consuming: when it stalls (interruption, audio server
+        // trouble) the game must keep running, and the output is recreated.
+        while (!fast && atomic_load(&audio_ok) && ring_fill() > high_water && atomic_load(&running) &&
+               !atomic_load(&paused)) {
+            uint64_t t2 = now_ns();
+            uint64_t idle = t2 - atomic_load(&last_render_ns);
+            if (idle > 300000000ULL) {
+                if (idle > 1500000000ULL && t2 - atomic_load(&last_restart_ns) > 5000000000ULL) {
+                    lr_audio_restart();
+                }
+                break;
+            }
             sleep_ns(1000000ULL);
             next = now_ns();
         }
@@ -741,6 +801,7 @@ bool lr_start(void) {
     }
     if (thread_started) return true;
     audio_start(av.timing.sample_rate);
+    atomic_store(&last_restart_ns, 0);
     atomic_store(&paused, false);
     atomic_store(&fast_forward, false);
     atomic_store(&running, true);
